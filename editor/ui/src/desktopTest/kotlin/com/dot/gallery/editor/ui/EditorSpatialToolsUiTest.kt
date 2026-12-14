@@ -1,0 +1,371 @@
+package com.dot.gallery.editor.ui
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.ComposeUiTest
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTouchHeightIsEqualTo
+import androidx.compose.ui.test.assertTouchWidthIsEqualTo
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.v2.runDesktopComposeUiTest
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import com.dot.gallery.editor.core.model.LensBlurMode
+import com.dot.gallery.editor.core.model.PhotoDetails
+import com.dot.gallery.editor.core.model.PhotoEdits
+import com.dot.gallery.editor.core.model.PhotoLensBlur
+import com.dot.gallery.editor.core.model.PhotoSpatialEffects
+import com.dot.gallery.editor.core.model.toEdits
+import com.dot.gallery.editor.render.photo.PhotoEditorSession
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+/**
+ * The Details and Lens blur tools end to end on a live session: the
+ * tabbed Details sheet with its shared ruler and settings rows, the
+ * Radial/Linear mode chips, the canvas overlay (48 dp centre target,
+ * rings vs line, a one-transaction centre drag), the Edits-pane rows a
+ * non-neutral spatial stage lists, and the lens-blur -> CPU-preview
+ * gating contract.
+ */
+@OptIn(ExperimentalTestApi::class)
+class EditorSpatialToolsUiTest {
+
+    private var session: PhotoEditorSession? = null
+
+    @AfterTest
+    fun tearDown() {
+        session?.close()
+        session = null
+    }
+
+    private fun ComposeUiTest.liveSession(
+        widthDp: Float = 412f,
+        heightDp: Float = 832f,
+        fontScale: Float = 1f
+    ): PhotoEditorSession {
+        val s = openedSession(samplePixels())
+        session = s
+        setContent {
+            TestEditorRoot {
+                CompositionLocalProvider(
+                    LocalDensity provides
+                        Density(LocalDensity.current.density, fontScale)
+                ) {
+                    Box(Modifier.size(widthDp.dp, heightDp.dp).fillMaxSize()) {
+                        PhotoEditorScreen(
+                            session = s,
+                            onClose = {},
+                            onRetryOpen = { s.open("fixture://editor_sample.jpg") }
+                        )
+                    }
+                }
+            }
+        }
+        awaitImage(s)
+        return s
+    }
+
+    private fun spatial(s: PhotoEditorSession) =
+        s.state.value.document?.spatial
+
+    // ── Details ───────────────────────────────────────────────────────
+
+    @Test
+    fun detailsChipsDriveTheSharedRulerAndCarryEveryValue() =
+        runDesktopComposeUiTest(width = 412, height = 832) {
+        val s = liveSession()
+        openPhotoTool(TAG_CATEGORY_DETAILS)
+        waitUntil(timeoutMillis = 15_000) { s.state.value.toolEditing }
+
+        // Four parameter chips, Texture selected by default. Each chip
+        // carries its live value, so the card shows no settings rows
+        // (those are the large inspector's).
+        for (key in listOf(
+            "detailTexture", "detailClarity",
+            "detailSharpening", "detailNoiseReduction"
+        )) {
+            onNodeWithTag("editor.details.tab.$key")
+                .performScrollTo()
+                .assertIsDisplayed()
+        }
+        onNodeWithTag("editor.details.row.detailTexture").assertDoesNotExist()
+        onNodeWithTag("editor.details.tab.detailTexture")
+            .assertIsSelected()
+
+        // -30 on the Texture ruler lands texture -.3.
+        onNodeWithTag("editor.slider.detailTexture")
+            .performSemanticsAction(SemanticsActions.SetProgress) {
+                it(-30f)
+            }
+        waitUntil(timeoutMillis = 15_000) {
+            spatial(s)?.details?.texture == -0.3f
+        }
+        onNodeWithTag("editor.details.tab.detailTexture")
+            .assertTextHas("-30")
+
+        // A chip tap re-points the shared ruler.
+        onNodeWithTag("editor.details.tab.detailNoiseReduction")
+            .performScrollTo()
+            .performClick()
+        onNodeWithTag("editor.details.tab.detailNoiseReduction")
+            .assertIsSelected()
+        onNodeWithTag("editor.slider.detailNoiseReduction")
+            .performSemanticsAction(SemanticsActions.SetProgress) {
+                it(40f)
+            }
+        waitUntil(timeoutMillis = 15_000) {
+            spatial(s)?.details?.noiseReduction == 0.4f
+        }
+    }
+
+    @Test
+    fun backKeepsTheDetailsEditLikeDone() =
+        runDesktopComposeUiTest(width = 412, height = 832) {
+        val s = liveSession()
+        openPhotoTool(TAG_CATEGORY_DETAILS)
+        waitUntil(timeoutMillis = 15_000) { s.state.value.toolEditing }
+        onNodeWithTag("editor.slider.detailTexture")
+            .performSemanticsAction(SemanticsActions.SetProgress) {
+                it(50f)
+            }
+        waitUntil(timeoutMillis = 15_000) {
+            spatial(s)?.details?.texture == 0.5f
+        }
+
+        onNodeWithTag(TAG_BACK).performClick()
+        waitUntil(timeoutMillis = 15_000) { !s.state.value.toolEditing }
+        assertEquals(0.5f, spatial(s)?.details?.texture)
+    }
+
+    // ── Lens blur sheet ───────────────────────────────────────────────
+
+    @Test
+    fun lensBlurModesAndChipsReflectTheRecipe() =
+        runDesktopComposeUiTest(width = 412, height = 832) {
+        val s = liveSession()
+        openPhotoTool(TAG_CATEGORY_LENS_BLUR)
+        waitUntil(timeoutMillis = 15_000) { s.state.value.toolEditing }
+
+        onNodeWithTag("editor.lensBlur.mode.radial")
+            .assertIsDisplayed()
+            .assertIsSelected()
+        onNodeWithTag("editor.lensBlur.mode.linear").assertIsDisplayed()
+        // Radial offers three parameters — Angle is a Linear-only field.
+        for (key in listOf(
+            "lensBlurStrength", "lensBlurTransition",
+            "lensBlurHighlightBokeh"
+        )) {
+            onNodeWithTag("editor.lensBlur.tab.$key")
+                .performScrollTo()
+                .assertIsDisplayed()
+        }
+        onNodeWithTag("editor.lensBlur.tab.lensBlurAngle")
+            .assertDoesNotExist()
+
+        onNodeWithTag("editor.slider.lensBlurStrength")
+            .performSemanticsAction(SemanticsActions.SetProgress) {
+                it(65f)
+            }
+        waitUntil(timeoutMillis = 15_000) {
+            spatial(s)?.lensBlur?.strength == 0.65f
+        }
+        onNodeWithTag("editor.lensBlur.tab.lensBlurStrength")
+            .assertTextHas("65")
+
+        // Switching bands is a transactional applyEdits — Linear gains
+        // the Angle chip and keeps the shared ones.
+        onNodeWithTag("editor.lensBlur.mode.linear").performClick()
+        waitUntil(timeoutMillis = 15_000) {
+            spatial(s)?.lensBlur?.mode == LensBlurMode.Linear
+        }
+        onNodeWithTag("editor.lensBlur.tab.lensBlurAngle")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .performClick()
+        onNodeWithTag("editor.slider.lensBlurAngle")
+            .performSemanticsAction(SemanticsActions.SetProgress) {
+                it(-30f)
+            }
+        waitUntil(timeoutMillis = 15_000) {
+            spatial(s)?.lensBlur?.angleDegrees == -30f
+        }
+    }
+
+    // ── Canvas overlay ────────────────────────────────────────────────
+
+    @Test
+    fun lensBlurOverlayShowsRingsForRadialAndALineForLinear() =
+        runDesktopComposeUiTest(width = 412, height = 832) {
+        val s = liveSession()
+        openPhotoTool(TAG_CATEGORY_LENS_BLUR)
+        waitUntil(timeoutMillis = 15_000) { s.state.value.toolEditing }
+
+        onNodeWithTag(TAG_LENS_BLUR_OVERLAY).assertIsDisplayed()
+        onNodeWithTag(TAG_LENS_BLUR_RINGS).assertIsDisplayed()
+        onNodeWithTag(TAG_LENS_BLUR_CENTER).assertIsDisplayed()
+            .assertTouchWidthIsEqualTo(48.dp)
+            .assertTouchHeightIsEqualTo(48.dp)
+
+        onNodeWithTag("editor.lensBlur.mode.linear").performClick()
+        waitUntil(timeoutMillis = 15_000) {
+            spatial(s)?.lensBlur?.mode == LensBlurMode.Linear
+        }
+        onNodeWithTag(TAG_LENS_BLUR_LINE).assertIsDisplayed()
+        onNodeWithTag(TAG_LENS_BLUR_RINGS).assertDoesNotExist()
+    }
+
+    @Test
+    fun lensBlurCentreDragCommitsAsOneUndoStep() =
+        runDesktopComposeUiTest(width = 412, height = 832) {
+        val s = liveSession()
+        openPhotoTool(TAG_CATEGORY_LENS_BLUR)
+        waitUntil(timeoutMillis = 15_000) { s.state.value.toolEditing }
+
+        onNodeWithTag(TAG_LENS_BLUR_CENTER).performTouchInput {
+            down(center)
+            moveBy(Offset(-60f, -30f))
+            up()
+        }
+        waitUntil(timeoutMillis = 15_000) {
+            val blur = spatial(s)?.lensBlur ?: return@waitUntil false
+            blur.centerX != 0.5f && !s.state.value.interactionActive
+        }
+
+        // Closing the tool lands the whole transaction as one document step:
+        // a single undo restores the default focus point.
+        closeToolKeepingWork()
+        waitUntil(timeoutMillis = 15_000) {
+            !s.state.value.toolEditing && s.state.value.canUndo
+        }
+        runOnUiThread { s.undo() }
+        waitUntil(timeoutMillis = 15_000) {
+            spatial(s)?.isNeutral == true && !s.state.value.canUndo
+        }
+    }
+
+    // ── Shader gating ─────────────────────────────────────────────────
+
+    /**
+     * The same contract grain proved: lens blur has no honest runtime
+     * shader form — the canvas hands off to the CPU preview while the
+     * recipe is non-neutral and the shader draws nothing, then resumes
+     * once the recipe returns to neutral. Details alone must NOT gate:
+     * it is a shader-supported field.
+     */
+    @Test
+    fun activeLensBlurHandsTheCanvasToTheCpuPreview() =
+        runDesktopComposeUiTest(width = 412, height = 832) {
+        val draws = java.util.concurrent.atomic.AtomicInteger()
+        photoShaderRendererFactory = { _, _ ->
+            object : PhotoShaderRenderer {
+                override fun draw(
+                    scope: androidx.compose.ui.graphics.drawscope.DrawScope,
+                    edits: PhotoEdits
+                ): Boolean {
+                    draws.incrementAndGet()
+                    return true
+                }
+
+                override fun close() {}
+            }
+        }
+        try {
+            val s = liveSession()
+            waitUntil(timeoutMillis = 15_000) { draws.get() > 0 }
+
+            // Details keeps the shader drawing — supported in-shader.
+            runOnUiThread {
+                s.applyEdits(
+                    "Details",
+                    PhotoEdits(
+                        spatial = PhotoSpatialEffects(
+                            details = PhotoDetails(sharpening = 0.5f)
+                        )
+                    )
+                )
+            }
+            waitUntil(timeoutMillis = 15_000) {
+                s.state.value.document?.spatial?.details?.sharpening ==
+                    0.5f
+            }
+            val detailsDraws = draws.get()
+            waitUntil(timeoutMillis = 10_000) {
+                draws.get() > detailsDraws
+            }
+
+            // Lens blur freezes the shader draw count while the CPU
+            // preview republishes the recipe.
+            runOnUiThread {
+                s.applyEdits(
+                    "Lens blur",
+                    PhotoEdits(
+                        spatial = PhotoSpatialEffects(
+                            details = PhotoDetails(sharpening = 0.5f),
+                            lensBlur = PhotoLensBlur(strength = 0.4f)
+                        )
+                    )
+                )
+            }
+            val before = s.state.value.preview
+            val frozenAt = draws.get()
+            // The CPU preview republishes the lens-blur recipe while the
+            // shader's draw count stays frozen — no approximated blur.
+            waitUntil(timeoutMillis = 15_000) {
+                val st = s.state.value
+                st.document?.spatial?.lensBlur?.strength == 0.4f &&
+                    st.preview != null && st.preview !== before
+            }
+            assertEquals(
+                frozenAt, draws.get(),
+                "shader drew a frame while lens blur was active"
+            )
+
+            // Neutral restores the shader's ownership.
+            runOnUiThread {
+                s.applyEdits("Reset", PhotoEdits())
+            }
+            waitUntil(timeoutMillis = 15_000) {
+                s.state.value.document?.spatial?.isNeutral == true &&
+                    draws.get() > frozenAt
+            }
+        } finally {
+            photoShaderRendererFactory =
+                { source, onFailure ->
+                    createPhotoShaderRenderer(source, onFailure)
+                }
+        }
+    }
+
+    // ── Edits summary + reachability ──────────────────────────────────
+
+    @Test
+    fun spatialSurfacesStayReachableAt2x() =
+        runDesktopComposeUiTest(width = 412, height = 832) {
+        val s = liveSession(fontScale = 2f)
+        openPhotoTool(TAG_CATEGORY_DETAILS)
+        waitUntil(timeoutMillis = 15_000) { s.state.value.toolEditing }
+
+        // The card grows with the text: the last chip scrolls into view
+        // and the shared ruler stays on screen.
+        onNodeWithTag("editor.details.tab.detailNoiseReduction")
+            .performScrollTo()
+            .assertIsDisplayed()
+        onNodeWithTag("editor.slider.detailTexture").assertIsDisplayed()
+    }
+}

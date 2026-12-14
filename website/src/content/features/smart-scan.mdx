@@ -1,0 +1,83 @@
+---
+title: Smart Features data
+summary: Refresh and repair the on-device data behind search, categories, and people.
+area: discover
+path:
+  - Settings
+  - Smart Features
+  - Smart Features data
+related: [smart-features, ai-models, categories, people, remote-inference]
+scenes: [settings-smart-scan, settings-smart-scan-full-refresh]
+order: 7
+---
+
+**Settings › Smart Features › Smart Features data** manages the indexes Smart Features rely on: file metadata, search data, category matches, and people groups. Refreshes are incremental: they keep valid results and continue past files that cannot be processed.
+
+## Rebuild data
+
+The page opens with the rebuild control, ahead of the per-feature refresh rows:
+
+- **Full refresh**: reprocesses every item for the data you choose, even where that data is already complete. Slower than a refresh, but the way to force a clean rebuild after changing models or fixing a bad scan.
+
+Tapping **Full refresh** opens a sheet with a checkbox for each kind of data: **Metadata**, **Search embeddings**, **Categories**, **People**, and **Text in photos**. Every kind whose models are installed starts checked; kinds whose models are missing are greyed out. Clear the ones you want to keep, then tap **Rebuild**, which stays disabled while nothing is checked.
+
+<PreviewCollection feature="smart-scan" section="rebuild-data" />
+
+- Current results stay in use until the rebuild replaces them. Nothing is deleted first, so search, categories, and people keep working during the scan.
+- Only the checked kinds are reprocessed in full. Rebuilding **Categories** alone re-matches every item against your categories and fills in missing search embeddings first, without recomputing the ones already stored.
+- **People** covers both finding faces and grouping them.
+- Any rebuild re-reads the library before it starts. Checking all five is the same as a whole-library rebuild.
+- Starting a rebuild while a scan runs adds the checked kinds to that scan instead of starting a second one, and **Retry failed Smart Features items** keeps the same selection.
+
+## Refresh data
+
+Each row under **Refresh data** re-processes one kind of data:
+
+- **Refresh Metadata**: re-reads local and cached cloud metadata without rebuilding unrelated Smart Features.
+- **Refresh search embeddings**: repairs missing or stale local and cloud search data. Marked unavailable until the AI models are installed.
+- **Refresh categories**: repairs embeddings first, then updates automatic category matches.
+- **Refresh persons**: scans local photos and available cloud previews for faces; requires the face detection and recognition models.
+- **Refresh all Smart Features**: runs metadata, search, categories, and persons one after another.
+
+## Scan controls
+
+- **Cancel Smart Features scan**: stops the current scan while preserving completed results.
+- **Retry failed Smart Features items**: retries the items the latest incomplete scan could not finish.
+
+## Reading the status
+
+<PreviewCollection feature="smart-scan" section="reading-the-status" />
+
+A running scan shows its stage (such as `Stage 2 of 4`), counts of processed, failed, and skipped items, and an estimated remaining time. Stages pass through phases like syncing the library, reading metadata, indexing Smart Search, updating categories, and grouping people.
+
+The latest scan reports a status and its counts:
+
+| Status | Meaning |
+| --- | --- |
+| **Waiting** | Queued behind earlier stages |
+| **In progress** | Running now |
+| **Complete** | Finished cleanly |
+| **Completed with issues** | Finished, but some items failed or were skipped |
+| **Needs attention** | Blocked on something, such as missing models |
+| **Paused** | Interrupted and can be resumed |
+| **Failed** | The scan itself did not complete |
+| **Cancelled** | Stopped by you |
+
+Progress counts describe how much was processed, not a guarantee that every file was indexable; items that fail are exactly what **Retry failed Smart Features items** is for.
+
+## Cloud providers
+
+For connected cloud libraries, indexing is chosen per provider type under **Smart Features › Cloud libraries**; turning it on for Immich covers every Immich account. A server-side smart search switch lets servers with their own AI answer searches; enabling on-device indexing for a provider downloads a thumbnail per item so it joins local results.
+
+## Example: refresh after installing face models
+
+1. Download **Face grouping** in the [Intelligence Hub](/ReFra/features/ai-models).
+2. Open **Settings › Smart Features › Smart Features data**.
+3. Tap **Refresh persons** and let it finish; the stage counter shows progress through your library.
+4. If it ends as **Completed with issues**, tap **Retry failed Smart Features items** once for the stragglers.
+
+## If scans stall
+
+- A scan marked **Needs attention** is usually missing a model; check the Intelligence Hub.
+- Cancelling keeps completed work, so a large first scan can be split across sessions safely.
+- On-device indexing of a cloud library costs a thumbnail download per remote item; on a large library, prefer running it on Wi-Fi.

@@ -1,0 +1,28 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+  <!-- Back stacked photo frame outline -->
+  <path
+      android:fillColor="#00000000"
+      android:strokeColor="#000000"
+      android:strokeWidth="3.6"
+      android:strokeLineJoin="round"
+      android:pathData="M24,38 L74,31 Q79,30.5 80,35.5 L84,65 Q84.5,70 79.5,71 L30,78 Q25,78.5 24,73.5 Z"/>
+  <!-- Front photo frame -->
+  <path
+      android:fillColor="#00000000"
+      android:strokeColor="#000000"
+      android:strokeWidth="4.2"
+      android:strokeLineJoin="round"
+      android:pathData="M26,33 L76,33 Q81,33 81,38 L81,70 Q81,75 76,75 L26,75 Q21,75 21,70 L21,38 Q21,33 26,33 Z"/>
+  <!-- Sun circle -->
+  <path
+      android:fillColor="#000000"
+      android:pathData="M67,41 A5.5,5.5 0 1,0 67,52 A5.5,5.5 0 1,0 67,41 Z"/>
+  <!-- Two mountain peaks -->
+  <path
+      android:fillColor="#000000"
+      android:pathData="M27,68 L41,51 L51,62 L60,54 L75,68 Z"/>
+</vector>

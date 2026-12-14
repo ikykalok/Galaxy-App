@@ -1,0 +1,75 @@
+*.iml
+.gradle
+/local.properties
+/.idea
+.DS_Store
+/build
+/captures
+.externalNativeBuild
+.cxx
+local.properties
+api.properties
+/.kotlin
+/.vscode
+/.windsurf
+/.devin
+/.claude
+AGENTS.md
+CONTEXT.md
+**/build
+**/.kotlin
+
+# Signing material & local secrets (NEVER commit)
+new_release.jks
+*.jks
+*.keystore
+*.lineage
+keystore.properties
+secrets.properties
+.env
+.env.*
+GITHUB_SECRETS_LOCAL_ONLY.txt
+
+# others
+skills-lock.json
+.*/
+opencode.json
+**/.stignore
+yolo_vs_sam/
+
+app/ml-models-pack/segment/
+# Staged from ml-models/src/main/assets (legacy download path) by :app:ml-models-pack:stageLegacyHostedModels
+app/ml-models-pack/src/main/assets/visual_quant.onnx
+app/ml-models-pack/src/main/assets/textual_quant.onnx
+app/ml-models-pack/src/main/assets/vocab.json
+app/ml-models-pack/src/main/assets/merges.txt
+
+/scripts/native/sources/
+/testing
+
+# docs-capture generated frames
+/docs-out/
+app/commonApp/src/androidDeviceTest/assets/com.dot.gallery.data.InternalDatabase
+
+# >>> ml-models split (managed) — reassembled at build time, do not commit
+app/ml-models-pack/src/main/assets/arcface.onnx
+app/ml-models-pack/src/main/assets/model_q4.onnx_data
+app/ml-models-pack/src/main/assets/vision_encoder_q4.onnx_data
+# <<< ml-models split (managed)
+
+# Release outputs, binaries, logs & raw/archived folders
+*.apk
+*.aab
+output/*.apk
+output/*.aab
+!output/.gitkeep
+!gradle/wrapper/gradle-wrapper.jar
+hs_err_pid*.log
+replay_pid*.log
+*.hprof
+Apktool-main/
+original app/
+orignal app/
+Ryno Music Apk/
+new icon/
+website/node_modules/

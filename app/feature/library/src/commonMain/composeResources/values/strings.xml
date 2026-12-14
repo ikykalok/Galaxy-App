@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="locations">Locations</string>
+    <string name="cloud_people">People</string>
+    <string name="categories">Categories</string>
+    <string name="categorise_your_media">Categorise your media</string>
+    <string name="library_customize_title">Customize library</string>
+    <string name="library_customize_hint">Shortcuts: drag to reorder. Tap a tile, then drag its edge to resize</string>
+    <string name="library_shortcuts_more">Show more</string>
+    <string name="library_shortcuts_less">Show less</string>
+    <string name="library_section_all_shortcuts">All shortcuts</string>
+    <string name="library_section_all_shortcuts_summary">Show every shortcut instead of Show more</string>
+    <string name="library_section_pinned">Pinned albums</string>
+    <string name="library_section_pinned_summary">Carousel above your albums</string>
+    <string name="library_section_album_sections">Album sections</string>
+    <string name="library_section_album_sections_summary">Group albums into Common, Apps and more</string>
+    <string name="library_section_media_types">Media types</string>
+    <string name="library_section_media_types_summary">Videos, photos, GIFs and RAW as albums</string>
+    <string name="library_edit_done">Done</string>
+    <string name="library_shortcut_hide">Hide shortcut</string>
+    <string name="library_shortcut_resize_width">Change width, now %1$s</string>
+    <string name="library_shortcut_resize_height">Change height, now %1$s</string>
+    <string name="library_shortcut_select">Select to resize</string>
+    <string name="library_shortcut_cover">Photos on the Favorites tile</string>
+    <string name="library_shortcut_cover_latest">Latest</string>
+    <string name="library_shortcut_cover_oldest">Oldest</string>
+    <string name="library_shortcut_cover_shuffle">Shuffle</string>
+    <string name="library_shortcut_layout">Layout</string>
+    <string name="library_shortcut_layout_grid">Grid</string>
+    <string name="library_shortcut_layout_scrapbook">Scrapbook</string>
+    <string name="library_shortcut_scrapbook_frames">White frames</string>
+    <string name="library_albums_order">Albums order</string>
+    <string name="library_albums_order_summary">Drag albums into the order you want</string>
+    <string name="library_albums_order_unavailable">Needs two or more albums, with album sections off</string>
+    <string name="library_vault_locked">Locked</string>
+    <plurals name="library_vault_count">
+        <item quantity="one">%1$d vault</item>
+        <item quantity="other">%1$d vaults</item>
+    </plurals>
+    <plurals name="library_trash_next_expiry">
+        <item quantity="one">Next item goes in %1$d day</item>
+        <item quantity="other">Next item goes in %1$d days</item>
+    </plurals>
+    <string name="library_trash_expiry_today">Next item goes today</string>
+    <string name="library_section_hidden">Hidden</string>
+    <string name="library_shortcut_show">Show shortcut</string>
+    <string name="library_sections_title">Sections</string>
+    <string name="trash">Trash</string>
+    <string name="favorites">Favorites</string>
+    <string name="vault">Vault</string>
+    <string name="ignored">Ignored</string>
+    <string name="memories">Memories</string>
+    <string name="security_private_folder">Private folder</string>
+    <string name="cloud_archive">Archive</string>
+    <string name="cloud_shared_links">Shared Links</string>
+    <string name="cloud_backup_and_sync">Backup &amp; Sync</string>
+    <string name="cloud_accounts">Cloud Accounts</string>
+    <string name="favorites_info_title">Your Favorites</string>
+    <string name="favorites_info_summary">Long press on any photo or video to select it, then tap the heart icon to add it to your favorites. Items added here are a shortcut and won't be removed from their original album.</string>
+    <string name="unknown_location">Unknown Location</string>
+    <string name="duplicates">Duplicates</string>
+    <plurals name="library_duplicates_summary">
+        <item quantity="one">%1$d set · %2$s</item>
+        <item quantity="other">%1$d sets · %2$s</item>
+    </plurals>
+</resources>

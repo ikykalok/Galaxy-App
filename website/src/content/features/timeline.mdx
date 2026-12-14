@@ -1,0 +1,73 @@
+---
+title: Timeline
+summary: The unified photo and video grid with date groups, fast scrolling, pinch zoom, and selection.
+area: browse
+path:
+  - Timeline
+related: [timeline-filters, albums, media-viewer, memories, manage-media]
+scenes: [timeline-date-headers, loading-media, empty-media, browse-timeline, timeline-filters]
+order: 2
+---
+
+The Timeline is the screen ReFra opens to unless you chose a different launch screen in General settings. It shows the photos and videos the app can access on your device together with the media of connected cloud accounts, newest first, grouped under date headers.
+
+## Browse the grid
+
+<PreviewCollection feature="timeline" section="browse-the-grid" />
+
+- **Scroll**: swipe up and down to move through time. A scrollbar on the right edge lets you drag to jump months at a time.
+- **Jump to a month**: tap the floating date at the top, or pinch out past the smallest grid size, to see every month and jump to one.
+- **Month highlights**: busy months open with a card of their best photos and where they were taken; see [timeline and albums settings](/ReFra/features/timeline-albums).
+- **Date headers**: each day, month, or year starts with a labeled header that stays pinned at the top while you scroll its section. Today and yesterday get their own labels.
+- **Pull down**: pulling down at the top refreshes the library.
+- **Pinch**: spread two fingers apart for larger thumbnails, pinch together to fit more on screen. In the current layout the uniform grid runs from one to nine columns and the mosaic layout from three to six, and the timeline remembers your size separately from albums.
+- **Story cards**: when memories or highlights exist, a row of cards appears above the grid. See [memories](/ReFra/features/memories).
+
+## Reading a thumbnail
+
+Small markers sit on the thumbnails:
+
+- **Video badge**: the item is a video; GIFs and animated formats can animate right in the grid (Settings › Timeline & Albums).
+- **Heart**: the item is a favorite; its corner is configurable.
+- **Cloud icon**: the item lives on a connected cloud account, not on the device. A separate badge marks device items that are already backed up to a cloud account.
+- **Resolution label**: turned on under **Settings › Timeline & Albums › Thumbnail badges**, it marks large photos with their megapixels, such as **50MP**, and 4K or 8K videos with **4K** or **8K**. See [timeline and albums settings](/ReFra/features/timeline-albums).
+- **Stack icon**: several related items are grouped as one cell: RAW+JPEG pairs, edited copies, or burst shots, depending on which grouping options are on. Tap to open the group and see its members.
+
+## Open, select, act
+
+<PreviewCollection feature="timeline" section="open-select-act" />
+
+1. **Tap** a thumbnail to open it in the viewer; swipe left and right to move through items without going back. In wide windows, the viewer opens beside the timeline and outlines the current photo in the grid. Smaller windows use the full-screen viewer.
+2. **Touch and hold** a thumbnail to start selecting; a checkmark appears. Or tap **Select** (the check circle at the top) and then tap the items you want.
+3. Tap more items to add them, or keep your finger down after the long press and drag across rows to sweep-select.
+4. To select a whole date group, tap the **check circle** on its date header; tap again to release the group.
+5. The action sheet at the bottom offers share, copy, move, delete, and more. The full list is on [manage media](/ReFra/features/manage-media).
+
+## Top bar shortcuts
+
+The control group at the top right holds, from left to right, **Select**, a shortcut, the filter icon, and the menu. The shortcut opens **Favorites** unless you pick **Trash**, **Vault**, **Camera**, or **None** under **Settings › Timeline & albums › Top bar**. Camera opens your camera app and is offered only when one is installed.
+
+While you are selecting, **Select** stays where it is and turns into **X**, which ends the selection. The shortcut gives way to **Search**, because the bottom dock with the search button is hidden during a selection. Search keeps what you already picked, so you can find more items and add them. Select and the filter icon can each be turned off on the same settings page.
+
+## Sorting and filtering
+
+<PreviewCollection feature="timeline" section="sorting-and-filtering" />
+
+Tap the **filter icon** in the top-right control group to open the Timeline controls sheet. You can order by capture time or modified time, newest or oldest first, and filter by type, favorites, year, or album. The details, including why copied files keep their real moment, are on [timeline filters](/ReFra/features/timeline-filters).
+
+## Backup progress
+
+While a backup is active, a status control replaces the ReFra mark at the top left. Tap it to expand progress, connected provider labels and queued thumbnails. Tap the expanded card to open Upload Details, or tap the status control again to collapse it. Before the worker reports a total, the progress bar stays indeterminate.
+
+## Example: select one day and favorite it
+
+1. Scroll to the day, say a birthday on June 14.
+2. Tap the check circle on the **June 14** date header. Every item under that header is selected.
+3. Tap **Favorite** (the heart) in the action sheet.
+4. The heart badge appears on each thumbnail, and the set is now under **Library › Favorites**.
+
+## If the timeline looks wrong
+
+- **Photos from a folder are missing.** That folder may be covered by an ignore rule scoped to the timeline; check **Library › Ignored** and adjust or delete the rule. See [ignored albums](/ReFra/features/ignored-albums).
+- **Copied files jump to today.** Switch the order to **Capture time** in the filter sheet. ReFra reads the date inside each file, so copied photos keep their original position.
+- **The grid looks different than described.** Under **Settings › Timeline & Albums** the layout can switch between Grid and Mosaic, grouping can be daily, monthly, or yearly, and date separators can be turned off per screen. See [timeline and albums settings](/ReFra/features/timeline-albums).
