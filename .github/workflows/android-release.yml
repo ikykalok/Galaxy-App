@@ -1,22 +1,13 @@
-name: Galaxy Android Release
+name: Android APK Build & Release
 
 on:
   push:
     branches:
       - main
   workflow_dispatch:
-    inputs:
-      version_override:
-        description: "Optional version override (e.g. 1.0.4). Leave blank to read from build.gradle.kts."
-        required: false
-        default: ""
-      gradle_task_override:
-        description: "Optional Gradle task override (e.g. :app:androidApp:assembleRelease). Leave blank for auto-detect."
-        required: false
-        default: ""
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: android-release-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -24,24 +15,12 @@ permissions:
 
 jobs:
   build-and-release:
-    name: Build & Publish Galaxy Release APK
+    name: Build & Publish My File APK
     runs-on: ubuntu-latest
-    timeout-minutes: 90
 
     steps:
-      - name: Free runner disk space
-        run: |
-          echo "=== Disk space before cleanup ==="
-          df -h
-          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost /usr/local/lib/android/sdk/system-images || true
-          sudo apt-get clean
-          echo "=== Disk space after cleanup ==="
-          df -h
-
       - name: Checkout repository
         uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
@@ -49,322 +28,55 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Install required NDK, CMake, Build Tools & Linux native tools
-        run: |
-          set -euo pipefail
-
-          # Accept SDK licenses safely without SIGPIPE failure
-          (yes || true) | sdkmanager --licenses >/dev/null 2>&1 || true
-
-          # Always install NDK, CMake, and Build-Tools first
-          sdkmanager --install \
-            "ndk;28.2.13676358" \
-            "cmake;3.31.6" \
-            "build-tools;35.0.0"
-
-          # Try android-37, fallback gracefully to android-36 / android-35 if not published yet
-          if ! sdkmanager --install "platforms;android-37"; then
-            echo "::warning::platforms;android-37 not available, installing platforms;android-36 and platforms;android-35 as fallback."
-            sdkmanager --install "platforms;android-36" || true
-            sdkmanager --install "platforms;android-35"
-          fi
-
-          sudo apt-get update
-          sudo apt-get install -y \
-            cmake \
-            ninja-build \
-            pkg-config \
-            autoconf \
-            automake \
-            libtool \
-            nasm \
-            yasm \
-            make \
-            curl \
-            git \
-            tar \
-            patch \
-            python3
-
-          NDK_DIR="${ANDROID_HOME}/ndk/28.2.13676358"
-          if [ ! -d "$NDK_DIR" ]; then
-            echo "::error::Expected NDK directory not found at $NDK_DIR"
-            exit 1
-          fi
-
-          {
-            echo "ANDROID_NDK_HOME=$NDK_DIR"
-            echo "ANDROID_NDK_ROOT=$NDK_DIR"
-            echo "NDK_HOME=$NDK_DIR"
-          } >> "$GITHUB_ENV"
-
-          echo "Installed SDK/NDK successfully. ANDROID_NDK_HOME=$NDK_DIR"
-
-      - name: Cache native build artifacts
-        uses: actions/cache@v4
-        with:
-          path: |
-            app/androidApp/.cxx
-            native-downloads
-          key: native-${{ runner.os }}-${{ hashFiles('scripts/native/**', 'app/androidApp/src/main/cpp/**') }}
-          restore-keys: |
-            native-${{ runner.os }}-
-
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          cache-read-only: false
-
-      - name: Validate & decode permanent signing keystore
+      - name: Fail-fast signing secrets check & decode keystore
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-          CARTO_BASEMAP_KEY: ${{ secrets.CARTO_BASEMAP_KEY }}
         run: |
           set -euo pipefail
-
-          for var in KEYSTORE_BASE64 KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
-            if [ -z "${!var:-}" ]; then
-              echo "::error::Missing required GitHub Actions secret: $var. Add it under Settings -> Secrets and variables -> Actions."
-              exit 1
-            fi
-          done
-
-          KEYSTORE_FILE="$GITHUB_WORKSPACE/ryno-release.jks"
-          printf '%s' "$KEYSTORE_BASE64" | tr -d '\r\n ' | base64 --decode > "$KEYSTORE_FILE"
-
-          if [ ! -s "$KEYSTORE_FILE" ]; then
-            echo "::error::Decoded keystore file is empty. Check KEYSTORE_BASE64 secret."
+          missing=""
+          [ -z "${KEYSTORE_BASE64:-}" ] && missing="$missing KEYSTORE_BASE64"
+          [ -z "${KEYSTORE_PASSWORD:-}" ] && missing="$missing KEYSTORE_PASSWORD"
+          [ -z "${KEY_ALIAS:-}" ] && missing="$missing KEY_ALIAS"
+          [ -z "${KEY_PASSWORD:-}" ] && missing="$missing KEY_PASSWORD"
+          if [ -n "$missing" ]; then
+            echo "::error::Missing required permanent signing secret(s):$missing. Add all 4 secrets in Repo Settings -> Secrets and variables -> Actions. Refusing to fall back to a random keystore."
             exit 1
           fi
+          printf '%s' "$KEYSTORE_BASE64" | tr -d '\r\n' | base64 --decode > /tmp/my_release.jks
+          keytool -list -keystore /tmp/my_release.jks -alias "$KEY_ALIAS" -storepass "$KEYSTORE_PASSWORD" >/dev/null
+          echo "Permanent release keystore validated for alias '$KEY_ALIAS'."
 
-          keytool -list \
-            -keystore "$KEYSTORE_FILE" \
-            -storepass "$KEYSTORE_PASSWORD" \
-            -alias "$KEY_ALIAS" >/dev/null
-
-          echo "Keystore verified successfully for alias '$KEY_ALIAS'."
-
-          # Use heredoc delimiters so special characters in passwords never break GITHUB_ENV
-          {
-            echo "KEYSTORE_PATH=$KEYSTORE_FILE"
-            echo "KEYSTORE_PASSWORD<<EOF_KS_PASS"
-            echo "$KEYSTORE_PASSWORD"
-            echo "EOF_KS_PASS"
-            echo "KEY_ALIAS<<EOF_KEY_ALIAS"
-            echo "$KEY_ALIAS"
-            echo "EOF_KEY_ALIAS"
-            echo "KEY_PASSWORD<<EOF_KEY_PASS"
-            echo "$KEY_PASSWORD"
-            echo "EOF_KEY_PASS"
-            if [ -n "${CARTO_BASEMAP_KEY:-}" ]; then
-              echo "CARTO_BASEMAP_KEY<<EOF_CARTO_KEY"
-              echo "$CARTO_BASEMAP_KEY"
-              echo "EOF_CARTO_KEY"
-            fi
-          } >> "$GITHUB_ENV"
-
-          if [ -n "${CARTO_BASEMAP_KEY:-}" ]; then
-            printf 'CARTO_BASEMAP_KEY=%s\n' "$CARTO_BASEMAP_KEY" > "$GITHUB_WORKSPACE/secrets.properties"
-          fi
-
-      - name: Extract version metadata
-        id: meta
+      - name: Build, zipalign, sign, and verify APK
+        id: build
         env:
-          VERSION_OVERRIDE: ${{ github.event.inputs.version_override }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          set -euo pipefail
+          chmod +x scripts/ci_build_apk.sh
+          bash scripts/ci_build_apk.sh
 
-          GRADLE_FILE="app/androidApp/build.gradle.kts"
-          if [ ! -f "$GRADLE_FILE" ]; then
-            echo "::error::Gradle file not found at $GRADLE_FILE"
-            exit 1
-          fi
+      - name: Clean up temporary keystore
+        if: always()
+        run: rm -f /tmp/my_release.jks
 
-          VERSION="$VERSION_OVERRIDE"
-          if [ -z "$VERSION" ]; then
-            VERSION_LINE=$(grep -E '^\s*versionName\s*(=|\()' "$GRADLE_FILE" | sed -n '1p' || true)
-            if [ -n "$VERSION_LINE" ]; then
-              VERSION=$(printf '%s' "$VERSION_LINE" | sed -E 's/.*"([^"]+)".*/\1/')
-            fi
-          fi
-
-          # Trim whitespace and carriage returns
-          VERSION=$(printf '%s' "$VERSION" | tr -d '\r' | xargs)
-
-          if [ -z "$VERSION" ] || printf '%s' "$VERSION" | grep -q '[[:space:]"()]'; then
-            echo "::error::Failed to extract a valid versionName from $GRADLE_FILE (got: '$VERSION')"
-            exit 1
-          fi
-
-          {
-            echo "version=$VERSION"
-            echo "tag=v.$VERSION"
-            echo "release_title=Galaxy v$VERSION"
-            echo "apk_name=Galaxy-v$VERSION.apk"
-          } >> "$GITHUB_OUTPUT"
-
-          echo "Detected version=$VERSION | tag=v.$VERSION | title=Galaxy v$VERSION | apk=Galaxy-v$VERSION.apk"
-
-      - name: Build signed release APK
-        env:
-          GRADLE_TASK_OVERRIDE: ${{ github.event.inputs.gradle_task_override }}
-        run: |
-          set -euo pipefail
-
-          chmod +x ./gradlew
-          if ls scripts/native/*.sh >/dev/null 2>&1; then
-            chmod +x scripts/native/*.sh
-          fi
-
-          # Auto-size JVM heap based on runner RAM to prevent OOM Exit Code 137
-          TOTAL_RAM_MB=$(awk '/MemTotal/ {print int($2/1024)}' /proc/meminfo)
-          if [ "$TOTAL_RAM_MB" -ge 12000 ]; then
-            GRADLE_HEAP="6g"
-          else
-            GRADLE_HEAP="4g"
-          fi
-          echo "Runner RAM: ${TOTAL_RAM_MB}MB -> Using Gradle heap -Xmx${GRADLE_HEAP}"
-
-          # Determine the exact release task safely
-          if [ -n "$GRADLE_TASK_OVERRIDE" ]; then
-            TARGET_TASK="$GRADLE_TASK_OVERRIDE"
-          else
-            echo "Inspecting available :app:androidApp release tasks..."
-            AVAILABLE_TASKS=$(./gradlew :app:androidApp:tasks --all --no-daemon -Dorg.gradle.jvmargs="-Xmx2g" | awk '{print $1}')
-
-            TARGET_TASK=""
-            for candidate in \
-              "assembleArm64-v8aWithMLRelease" \
-              "assembleArm64v8aWithMLRelease" \
-              "assembleWithMLRelease" \
-              "assembleRelease"
-            do
-              if grep -qx "$candidate" <<< "$AVAILABLE_TASKS" || grep -qx "app:androidApp:$candidate" <<< "$AVAILABLE_TASKS"; then
-                TARGET_TASK=":app:androidApp:$candidate"
-                break
-              fi
-            done
-
-            if [ -z "$TARGET_TASK" ]; then
-              echo "::error::Could not find a matching Release assemble task in :app:androidApp!"
-              echo "Available assemble tasks:"
-              grep -i "assemble" <<< "$AVAILABLE_TASKS" || true
-              exit 1
-            fi
-          fi
-
-          echo "Running Gradle task: $TARGET_TASK"
-          ./gradlew "$TARGET_TASK" \
-            --no-daemon \
-            --build-cache \
-            --stacktrace \
-            --max-workers=2 \
-            -Dorg.gradle.jvmargs="-Xmx${GRADLE_HEAP} -XX:MaxMetaspaceSize=1g -XX:+HeapDumpOnOutOfMemoryError"
-
-      - name: Stage & verify final release APK
-        id: apk
-        env:
-          APK_NAME: ${{ steps.meta.outputs.apk_name }}
-        run: |
-          set -euo pipefail
-
-          mkdir -p "$GITHUB_WORKSPACE/dist"
-
-          echo "=== Searching for built APKs ==="
-          find app/androidApp/build/outputs/apk -type f -name "*.apk" || true
-
-          # Prefer signed arm64-v8a release APK, then fallback to any signed release APK
-          BUILT_APK=$(find app/androidApp/build/outputs/apk -type f -name "*arm64-v8a*.apk" \
-            ! -name "*unaligned*" ! -name "*unsigned*" ! -name "*debug*" | sort | sed -n '1p')
-
-          if [ -z "$BUILT_APK" ]; then
-            BUILT_APK=$(find app/androidApp/build/outputs/apk -type f -name "*.apk" \
-              ! -name "*unaligned*" ! -name "*unsigned*" ! -name "*debug*" | sort | sed -n '1p')
-          fi
-
-          if [ -z "$BUILT_APK" ] || [ ! -f "$BUILT_APK" ]; then
-            echo "::error::Signed release APK not found! Check signingConfigs in app/androidApp/build.gradle.kts."
-            exit 1
-          fi
-
-          echo "Selected APK: $BUILT_APK"
-          DEST_APK="$GITHUB_WORKSPACE/dist/$APK_NAME"
-          cp -f "$BUILT_APK" "$DEST_APK"
-          ls -lh "$DEST_APK"
-
-          BUILD_TOOLS_DIR=$(find "$ANDROID_HOME/build-tools" -maxdepth 1 -mindepth 1 -type d | sort -V | tail -n1)
-          if [ -z "$BUILD_TOOLS_DIR" ] || [ ! -x "$BUILD_TOOLS_DIR/aapt2" ]; then
-            echo "::error::Android build-tools (aapt2/apksigner) not found in $ANDROID_HOME/build-tools"
-            exit 1
-          fi
-          echo "Using build-tools: $BUILD_TOOLS_DIR"
-
-          # Use here-strings (<<<) to avoid SIGPIPE with pipefail
-          BADGING=$("$BUILD_TOOLS_DIR/aapt2" dump badging "$DEST_APK")
-          grep -E "package:|application-label:" <<< "$BADGING" || true
-
-          if ! grep -q "name='com.ikykalok.Galaxy'" <<< "$BADGING"; then
-            echo "::error::APK package name mismatch! Expected 'com.ikykalok.Galaxy'."
-            exit 1
-          fi
-
-          if ! grep -q "application-label:'Galaxy'" <<< "$BADGING"; then
-            echo "::error::APK application-label mismatch! Expected 'Galaxy'."
-            exit 1
-          fi
-
-          if grep -q "application-debuggable" <<< "$BADGING"; then
-            echo "::error::Release APK must not be debuggable!"
-            exit 1
-          fi
-
-          "$BUILD_TOOLS_DIR/apksigner" verify --verbose "$DEST_APK"
-          echo "apk_path=$DEST_APK" >> "$GITHUB_OUTPUT"
-
-      - name: Upload APK as workflow artifact
+      - name: Upload APK workflow artifact
         uses: actions/upload-artifact@v4
         with:
-          name: galaxy-release-apk-${{ steps.meta.outputs.version }}
-          path: ${{ steps.apk.outputs.apk_path }}
-          retention-days: 14
-          if-no-files-found: error
+          name: ${{ steps.build.outputs.release_title }}
+          path: ${{ steps.build.outputs.apk_path }}
+          retention-days: 30
 
       - name: Publish GitHub Release
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG: ${{ steps.meta.outputs.tag }}
-          TITLE: ${{ steps.meta.outputs.release_title }}
-          VERSION: ${{ steps.meta.outputs.version }}
-          APK_PATH: ${{ steps.apk.outputs.apk_path }}
-        run: |
-          set -euo pipefail
-
-          if [ -s release.md ]; then
-            NOTES_ARGS=(--notes-file release.md)
-          else
-            NOTES_ARGS=(--notes "Galaxy ${VERSION} release.")
-          fi
-
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            echo "Updating existing release $TAG..."
-            gh release edit "$TAG" --title "$TITLE" "${NOTES_ARGS[@]}"
-            gh release upload "$TAG" "$APK_PATH" --clobber
-          else
-            echo "Creating new release $TAG..."
-            gh release create "$TAG" "$APK_PATH" \
-              --target "$GITHUB_SHA" \
-              --title "$TITLE" \
-              "${NOTES_ARGS[@]}" \
-              --latest
-          fi
-
-      - name: Clean up temporary secrets from runner
-        if: always()
-        run: |
-          rm -f "$GITHUB_WORKSPACE/ryno-release.jks" "$GITHUB_WORKSPACE/secrets.properties"
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.build.outputs.tag_name }}
+          name: ${{ steps.build.outputs.release_title }}
+          body_path: /tmp/release_body.md
+          files: ${{ steps.build.outputs.apk_path }}
+          draft: false
+          prerelease: false
+          make_latest: true
