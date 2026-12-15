@@ -43,16 +43,38 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Set up Android SDK & NDK
-        uses: android-actions/setup-android@v3
-
-      - name: Install required NDK, CMake & Linux native build tools
+      - name: Install required Android SDK, NDK, CMake & Linux native tools
         run: |
-          yes | sdkmanager --licenses >/dev/null 2>&1 || true
-          sdkmanager "ndk;28.2.13676358" "cmake;3.31.6" "platforms;android-37" "build-tools;35.0.0" || sdkmanager "ndk;28.2.13676358" "cmake;3.31.6"
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDKMANAGER" ]; then
+            SDKMANAGER=$(find "$SDK_ROOT/cmdline-tools" -name sdkmanager -type f | head -n1)
+          fi
+
+          echo "Using sdkmanager: $SDKMANAGER"
+          (set +o pipefail; yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses >/dev/null 2>&1 || true)
+
+          "$SDKMANAGER" --sdk_root="$SDK_ROOT" \
+            "platform-tools" \
+            "ndk;28.2.13676358" \
+            "cmake;3.31.6" \
+            "platforms;android-37" \
+            "build-tools;35.0.0" || \
+          "$SDKMANAGER" --sdk_root="$SDK_ROOT" \
+            "platform-tools" \
+            "ndk;28.2.13676358" \
+            "cmake;3.31.6"
+
           sudo apt-get update
-          sudo apt-get install -y cmake ninja-build pkg-config autoconf automake libtool nasm yasm make curl git tar patch python3
-          echo "ANDROID_NDK_HOME=${ANDROID_HOME}/ndk/28.2.13676358" >> "$GITHUB_ENV"
+          sudo apt-get install -y --no-install-recommends \
+            cmake ninja-build pkg-config autoconf automake libtool nasm yasm make curl git tar patch python3
+
+          {
+            echo "ANDROID_HOME=$SDK_ROOT"
+            echo "ANDROID_SDK_ROOT=$SDK_ROOT"
+            echo "ANDROID_NDK_HOME=$SDK_ROOT/ndk/28.2.13676358"
+          } >> "$GITHUB_ENV"
 
       - name: Cache native build artifacts
         uses: actions/cache@v4
@@ -85,8 +107,9 @@ jobs:
             fi
           done
 
-          KEYSTORE_FILE="$GITHUB_WORKSPACE/ryno-release.jks"
+          KEYSTORE_FILE="$RUNNER_TEMP/ryno-release.jks"
           printf '%s' "$KEYSTORE_BASE64" | tr -d '\r\n ' | base64 --decode > "$KEYSTORE_FILE"
+          chmod 600 "$KEYSTORE_FILE"
 
           keytool -list \
             -keystore "$KEYSTORE_FILE" \
@@ -177,21 +200,22 @@ jobs:
           TITLE="${{ steps.meta.outputs.release_title }}"
           APK_PATH="${{ steps.apk.outputs.apk_path }}"
 
-          NOTES_ARG="--notes-file release.md"
-          if [ ! -s release.md ]; then
-            NOTES_ARG="--notes \"Galaxy ${{ steps.meta.outputs.version }} release.\""
+          if [ -s release.md ]; then
+            NOTES_ARGS=(--notes-file release.md)
+          else
+            NOTES_ARGS=(--notes "Galaxy ${{ steps.meta.outputs.version }} release.")
           fi
 
           if gh release view "$TAG" >/dev/null 2>&1; then
             echo "Updating existing release $TAG..."
-            eval gh release edit "$TAG" --title "\"$TITLE\"" $NOTES_ARG
+            gh release edit "$TAG" --title "$TITLE" "${NOTES_ARGS[@]}"
             gh release upload "$TAG" "$APK_PATH" --clobber
           else
             echo "Creating new release $TAG..."
-            eval gh release create "$TAG" "\"$APK_PATH\"" --title "\"$TITLE\"" $NOTES_ARG --latest
+            gh release create "$TAG" "$APK_PATH" --title "$TITLE" "${NOTES_ARGS[@]}" --latest
           fi
 
       - name: Clean up temporary secrets from runner
         if: always()
         run: |
-          rm -f "$GITHUB_WORKSPACE/ryno-release.jks" "$GITHUB_WORKSPACE/secrets.properties"
+          rm -f "$RUNNER_TEMP/ryno-release.jks" "$GITHUB_WORKSPACE/secrets.properties"
