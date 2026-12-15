@@ -1,13 +1,13 @@
-# Galaxy v.1.0.4
+# Galaxy v1.0.3
 
 ## What's New
-- Official website updated to **https://galaxy.itsalok.in/**
-- Pre-configured one-command release build setup (`versionCode = 54`, `versionName = 1.0.4`)
+- **Custom App Icon Picker:** Added a dedicated **App Icon** screen inside **Settings → Appearance** with a segmented Material 3 card layout, crisp square preview thumbnails, radio selection, and 14 selectable launcher icons (the official Galaxy icon + 13 newly curated custom icons).
+- **Safe Instant Icon Switching:** Crash-proof `PackageManager` alias switching with persistent state and zero duplicate home-screen icons.
 
-## Fixes
-- **Uncropped Default App Icon:** Restored the full, uncropped official Galaxy pixel-art logo across the launcher adaptive icon safe zone, legacy mipmaps, splash/about screens, and App Icon picker
-- **Custom Icon Thumbnails Fixed:** Fixed missing/invisible custom icon previews in **Settings -> Appearance -> App Icon** so all 14 launcher icons render crisply in release builds
+## Performance & Stability
+- **Zero-Compromise Speed & Smoothness:** Enabled uncompressed native libraries (`jniLibs`) and DEX packaging (`useLegacyPackaging = false`) for faster direct `mmap` startup, smoother 90Hz/120Hz scrolling, and snappier screen transitions alongside `baseline.prof` AOT optimization.
+- **Bug Fixes:** Resolved resource lookup, navigation wiring, and layout polish issues across Appearance and Settings.
 
-## Improvements
-- Protected all launcher and preview drawables from R8 resource shrinking with static resource references and `keep.xml`
-- Streamlined release packaging to automatically output signed APKs to `output/Galaxy v.<versionName>.apk`
+## Installation & Update Notes
+- Permanently signed with the official Galaxy release keystore — install directly over previous Galaxy versions without uninstalling.
+- Built for `arm64-v8a` Android devices (`com.ikykalok.Galaxy`).

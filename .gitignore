@@ -33,6 +33,9 @@ GITHUB_SECRETS_LOCAL_ONLY.txt
 # others
 skills-lock.json
 .*/
+!.github/
+!.github/workflows/
+!.github/workflows/android-release.yml
 opencode.json
 **/.stignore
 yolo_vs_sam/
