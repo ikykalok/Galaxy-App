@@ -96,7 +96,6 @@ jobs:
         uses: gradle/actions/setup-gradle@v6
         with:
           cache-read-only: false
-          cache-provider: basic
 
       - name: Validate & decode permanent signing keystore (fail fast)
         env:
