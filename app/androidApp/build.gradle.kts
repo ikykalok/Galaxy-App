@@ -662,20 +662,26 @@ androidComponents.onVariants { variant ->
     variant.sources.assets?.addGeneratedSourceDirectory(mergeComposeResAssets) { it.output }
 }
 
-// Auto-copy every release APK to <rootProject>/output/Galaxy v.<versionName>.apk
+// Auto-copy every release APK to <rootProject>/output/Galaxy v.<versionName>.apk (configuration-cache safe)
 afterEvaluate {
+    val outDir = rootProject.file("output")
+    val verName = android.defaultConfig.versionName ?: "unknown"
+    val apkOutDirProvider = layout.buildDirectory.dir("outputs/apk")
     tasks.matching { it.name.startsWith("assemble") && it.name.endsWith("Release") }.configureEach {
         doLast {
-            val outDir = rootProject.file("output")
             if (!outDir.exists()) outDir.mkdirs()
-            val verName = android.defaultConfig.versionName ?: "unknown"
-            val apkOutRoot = layout.buildDirectory.dir("outputs/apk").get().asFile
+            val apkOutRoot = apkOutDirProvider.get().asFile
             val builtApks = apkOutRoot.walkTopDown()
-                .filter { it.isFile && it.extension == "apk" && !it.name.contains("unaligned") }
+                .filter {
+                    it.isFile &&
+                        it.extension == "apk" &&
+                        !it.name.contains("unaligned") &&
+                        !it.name.contains("unsigned")
+                }
                 .toList()
             val latestApk = builtApks.maxByOrNull { it.lastModified() }
             if (latestApk != null) {
-                val dest = file("${outDir.absolutePath}/Galaxy v.$verName.apk")
+                val dest = java.io.File(outDir, "Galaxy v.$verName.apk")
                 latestApk.copyTo(dest, overwrite = true)
                 println("Copied release APK to: ${dest.absolutePath}")
             }

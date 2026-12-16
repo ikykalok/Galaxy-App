@@ -35,10 +35,10 @@ jobs:
           df -h
 
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Set up JDK 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: "17"
@@ -76,20 +76,27 @@ jobs:
             echo "ANDROID_NDK_HOME=$SDK_ROOT/ndk/28.2.13676358"
           } >> "$GITHUB_ENV"
 
-      - name: Cache native build artifacts
-        uses: actions/cache@v4
+      - name: Cache native C++ prebuilts & build artifacts
+        uses: actions/cache@v5
         with:
           path: |
+            app/androidApp/src/main/cpp/heifenc
+            app/androidApp/src/main/cpp/heif
+            app/androidApp/src/main/cpp/imgcodec
+            app/androidApp/src/main/cpp/jp2codec
+            app/androidApp/src/main/cpp/rawcodec
+            app/androidApp/src/main/cpp/zxingcpp
             app/androidApp/.cxx
             native-downloads
-          key: native-${{ runner.os }}-${{ hashFiles('scripts/native/**', 'app/androidApp/src/main/cpp/**') }}
+          key: native-${{ runner.os }}-${{ hashFiles('scripts/native/**', 'app/androidApp/src/main/cpp/CMakeLists.txt', 'app/androidApp/src/main/cpp/*.cpp', 'gradle.properties') }}
           restore-keys: |
             native-${{ runner.os }}-
 
       - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@v6
         with:
           cache-read-only: false
+          cache-provider: basic
 
       - name: Validate & decode permanent signing keystore (fail fast)
         env:
@@ -165,25 +172,40 @@ jobs:
         id: apk
         run: |
           set -euo pipefail
+          echo "=== Disk space before staging ==="
+          df -h
           mkdir -p "$GITHUB_WORKSPACE/dist"
-          BUILT_APK=$(find app/androidApp/build/outputs/apk -type f -name "*.apk" ! -name "*unaligned*" | head -n1)
+
+          BUILT_APK=""
+          for candidate in app/androidApp/build/outputs/apk/arm64-v8aWithML/release/*.apk output/*.apk; do
+            if [ -f "$candidate" ]; then
+              case "$candidate" in
+                *unsigned*|*unaligned*) ;;
+                *) BUILT_APK="$candidate"; break ;;
+              esac
+            fi
+          done
+
           if [ -z "$BUILT_APK" ] || [ ! -f "$BUILT_APK" ]; then
-            echo "::error::Built release APK not found!"
+            echo "::error::Signed release APK not found!"
+            ls -la app/androidApp/build/outputs/apk/arm64-v8aWithML/release/ || true
+            ls -la output/ || true
             exit 1
           fi
 
           DEST_APK="$GITHUB_WORKSPACE/dist/${{ steps.meta.outputs.apk_name }}"
-          cp -f "$BUILT_APK" "$DEST_APK"
+          mv -f "$BUILT_APK" "$DEST_APK"
           ls -lh "$DEST_APK"
 
           BUILD_TOOLS_DIR=$(find "$ANDROID_HOME/build-tools" -maxdepth 1 -mindepth 1 -type d | sort -V | tail -n1)
           echo "Using build-tools: $BUILD_TOOLS_DIR"
 
-          BADGING=$("$BUILD_TOOLS_DIR/aapt2" dump badging "$DEST_APK")
-          echo "$BADGING" | grep -E "package:|application-label:"
-          echo "$BADGING" | grep -q "name='com.ikykalok.Galaxy'"
-          echo "$BADGING" | grep -q "application-label:'Galaxy'"
-          if echo "$BADGING" | grep -q "application-debuggable"; then
+          BADGING_FILE="$RUNNER_TEMP/badging.txt"
+          "$BUILD_TOOLS_DIR/aapt2" dump badging "$DEST_APK" > "$BADGING_FILE"
+          grep -E "^(package:|application-label:)" "$BADGING_FILE"
+          grep -Fq "name='com.ikykalok.Galaxy'" "$BADGING_FILE"
+          grep -Fq "application-label:'Galaxy'" "$BADGING_FILE"
+          if grep -Fq "application-debuggable" "$BADGING_FILE"; then
             echo "::error::Release APK must not be debuggable!"
             exit 1
           fi
@@ -199,6 +221,9 @@ jobs:
           TAG="${{ steps.meta.outputs.tag }}"
           TITLE="${{ steps.meta.outputs.release_title }}"
           APK_PATH="${{ steps.apk.outputs.apk_path }}"
+          APK_SIZE=$(stat -c%s "$APK_PATH")
+
+          echo "Publishing Tag=$TAG | Title=$TITLE | Asset=$APK_PATH ($APK_SIZE bytes)"
 
           if [ -s release.md ]; then
             NOTES_ARGS=(--notes-file release.md)
@@ -209,13 +234,31 @@ jobs:
           if gh release view "$TAG" >/dev/null 2>&1; then
             echo "Updating existing release $TAG..."
             gh release edit "$TAG" --title "$TITLE" "${NOTES_ARGS[@]}"
-            gh release upload "$TAG" "$APK_PATH" --clobber
           else
             echo "Creating new release $TAG..."
-            gh release create "$TAG" "$APK_PATH" --title "$TITLE" "${NOTES_ARGS[@]}" --latest
+            gh release create "$TAG" --title "$TITLE" "${NOTES_ARGS[@]}" --latest
           fi
+
+          UPLOAD_OK=0
+          for attempt in 1 2 3; do
+            echo "Upload attempt $attempt/3..."
+            if gh release upload "$TAG" "$APK_PATH" --clobber; then
+              UPLOAD_OK=1
+              break
+            fi
+            echo "Upload attempt $attempt failed, retrying in 15s..."
+            sleep 15
+          done
+
+          if [ "$UPLOAD_OK" -ne 1 ]; then
+            echo "::error::Failed to upload APK asset after 3 attempts!"
+            exit 1
+          fi
+
+          echo "Verifying uploaded release asset..."
+          gh release view "$TAG" --json url,assets --jq '{url: .url, assets: [.assets[] | {name: .name, size: .size}]}'
 
       - name: Clean up temporary secrets from runner
         if: always()
         run: |
-          rm -f "$RUNNER_TEMP/ryno-release.jks" "$GITHUB_WORKSPACE/secrets.properties"
+          rm -f "$RUNNER_TEMP/ryno-release.jks" "$RUNNER_TEMP/badging.txt" "$GITHUB_WORKSPACE/secrets.properties"
