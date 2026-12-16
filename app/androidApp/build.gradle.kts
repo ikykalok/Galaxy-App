@@ -666,6 +666,7 @@ androidComponents.onVariants { variant ->
 afterEvaluate {
     val outDir = rootProject.file("output")
     val verName = android.defaultConfig.versionName ?: "unknown"
+    val destApkFile = rootProject.file("output/Galaxy v.$verName.apk")
     val apkOutDirProvider = layout.buildDirectory.dir("outputs/apk")
     tasks.matching { it.name.startsWith("assemble") && it.name.endsWith("Release") }.configureEach {
         doLast {
@@ -681,9 +682,8 @@ afterEvaluate {
                 .toList()
             val latestApk = builtApks.maxByOrNull { it.lastModified() }
             if (latestApk != null) {
-                val dest = java.io.File(outDir, "Galaxy v.$verName.apk")
-                latestApk.copyTo(dest, overwrite = true)
-                println("Copied release APK to: ${dest.absolutePath}")
+                latestApk.copyTo(destApkFile, overwrite = true)
+                println("Copied release APK to: ${destApkFile.absolutePath}")
             }
         }
     }
