@@ -32,6 +32,10 @@ fun AppThemeLocals(
     val amoledMode by rememberPreference(SettingsKeys.amoledMode)
     val themeColorSeed by rememberPreference(SettingsKeys.themeColorSeed)
     val useSystemFont by rememberPreference(SettingsKeys.useSystemFont)
+    val appFont by rememberPreference(SettingsKeys.appFont)
+    val customFontPath by rememberPreference(SettingsKeys.customFontPath)
+    val themeMode by rememberPreference(SettingsKeys.themeMode)
+    val dynamicColor by rememberPreference(SettingsKeys.dynamicColor)
     CompositionLocalProvider(
         LocalThemePreferences provides ThemePreferences(
             forceTheme = forceTheme,
@@ -39,6 +43,10 @@ fun AppThemeLocals(
             amoledMode = amoledMode,
             themeColorSeed = themeColorSeed,
             useSystemFont = useSystemFont,
+            appFont = appFont,
+            customFontPath = customFontPath,
+            themeMode = themeMode,
+            dynamicColor = dynamicColor,
         ),
         LocalAppBuildInfo provides AppBuildInfo(
             versionName = BuildConfig.VERSION_NAME,

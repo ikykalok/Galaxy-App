@@ -103,8 +103,10 @@ import com.dot.gallery.app.presentation.library.LibraryScreen
 import com.dot.gallery.app.presentation.location.LocationTimelineScreen
 import com.dot.gallery.app.presentation.search.SearchScreen
 import com.dot.gallery.app.presentation.settings.SettingsScreen
+import com.dot.gallery.app.presentation.settings.subsettings.AppFontScreen
 import com.dot.gallery.app.presentation.settings.subsettings.AppIconScreen
 import com.dot.gallery.app.presentation.settings.subsettings.ColorPaletteScreen
+import com.dot.gallery.app.presentation.settings.subsettings.ThemeAndColoursScreen
 import com.dot.gallery.app.presentation.settings.subsettings.SettingsGeneralScreen
 import com.dot.gallery.app.presentation.settings.subsettings.SettingsEditorsScreen
 import com.dot.gallery.app.presentation.settings.subsettings.SettingsGesturesScreen
@@ -1353,11 +1355,19 @@ fun NavigationComp(
             }
             composable(Screen.ColorPaletteScreen()) {
                 ColorPaletteScreen(
-                    navigateToAppIcon = { navController.navigate(Screen.AppIconScreen()) }
+                    navigateToAppIcon = { navController.navigate(Screen.AppIconScreen()) },
+                    navigateToAppFont = { navController.navigate(Screen.AppFontScreen()) },
+                    navigateToThemeAndColours = { navController.navigate(Screen.ThemeAndColoursScreen()) },
                 )
             }
             composable(Screen.AppIconScreen()) {
                 AppIconScreen(navigateUp = { navController.navigateUp() })
+            }
+            composable(Screen.AppFontScreen()) {
+                AppFontScreen(navigateUp = { navController.navigateUp() })
+            }
+            composable(Screen.ThemeAndColoursScreen()) {
+                ThemeAndColoursScreen(navigateUp = { navController.navigateUp() })
             }
             composable(Screen.SettingsGeneralScreen()) {
                 SettingsGeneralScreen()
@@ -1416,7 +1426,11 @@ fun NavigationComp(
                 )
             }
             composable(Screen.SettingsAppearanceScreen()) {
-                ColorPaletteScreen()
+                ColorPaletteScreen(
+                    navigateToAppIcon = { navController.navigate(Screen.AppIconScreen()) },
+                    navigateToAppFont = { navController.navigate(Screen.AppFontScreen()) },
+                    navigateToThemeAndColours = { navController.navigate(Screen.ThemeAndColoursScreen()) },
+                )
             }
             composable(Screen.SettingsTimelineAlbumsScreen()) {
                 SettingsTimelineAlbumsScreen()

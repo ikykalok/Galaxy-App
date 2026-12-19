@@ -1,12 +1,10 @@
-# Galaxy v1.0.3
+# Galaxy v1.0.5
 
 ## What's New
-- **Custom App Icon Picker:** Added a dedicated **App Icon** screen inside **Settings → Appearance** with a segmented Material 3 card layout, crisp square preview thumbnails, radio selection, and 14 selectable launcher icons (the official Galaxy icon + 13 newly curated custom icons).
-- **Safe Instant Icon Switching:** Crash-proof `PackageManager` alias switching with persistent state and zero duplicate home-screen icons.
-
-## Performance & Stability
-- **Zero-Compromise Speed & Smoothness:** Enabled uncompressed native libraries (`jniLibs`) and DEX packaging (`useLegacyPackaging = false`) for faster direct `mmap` startup, smoother 90Hz/120Hz scrolling, and snappier screen transitions alongside `baseline.prof` AOT optimization.
-- **Bug Fixes:** Resolved resource lookup, navigation wiring, and layout polish issues across Appearance and Settings.
+- **Appearance Overhaul:** Restructured **Settings → Appearance** with a dedicated **THEME** hub featuring **App Icon**, **App Font**, and **Theme & Colours**.
+- **60 New Uncropped Square Icons + Custom Icon:** Replaced old custom icons with 60 brand-new uncropped `1:1` square launcher icons (preserving the official Default Galaxy icon), plus a working **Custom icon** gallery shortcut creator with pinch-to-zoom framing.
+- **App Font System:** Added live **Typography Preview** and full app-wide font switching across **System Default**, **Google Sans**, **Sans Flex**, **Outfit**, **Plus Jakarta Sans**, and **Import Custom Font** (`.ttf` / `.otf`).
+- **Theme & Colours Suite:** Added 8 theme modes (**NOTHING**, **NOTHING LIGHT**, **Follow system**, **Light**, **Dark**, **AMOLED**, **Monochrome**, **Monochrome OLED**) plus **Dynamic** colour palette toggle.
 
 ## Installation & Update Notes
 - Permanently signed with the official Galaxy release keystore — install directly over previous Galaxy versions without uninstalling.

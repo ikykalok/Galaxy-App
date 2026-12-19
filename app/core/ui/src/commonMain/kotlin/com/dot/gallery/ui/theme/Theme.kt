@@ -22,61 +22,100 @@ fun isDarkTheme(): Boolean {
     LocalGalleryDarkTheme.current?.let { return it }
     val prefs = LocalThemePreferences.current
     val systemDarkTheme = isSystemInDarkTheme()
-    return if (prefs.forceTheme) prefs.isDarkMode else systemDarkTheme
+    return when (AppThemeMode.fromValue(prefs.themeMode)) {
+        AppThemeMode.NOTHING -> true
+        AppThemeMode.NOTHING_LIGHT -> false
+        AppThemeMode.LIGHT -> false
+        AppThemeMode.DARK, AppThemeMode.AMOLED, AppThemeMode.MONOCHROME_OLED -> true
+        AppThemeMode.MONOCHROME -> if (prefs.forceTheme) prefs.isDarkMode else systemDarkTheme
+        AppThemeMode.FOLLOW_SYSTEM -> if (prefs.forceTheme) prefs.isDarkMode else systemDarkTheme
+    }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun GalleryTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
-    // Dynamic color is only supplied by platforms that support it (Android 12+);
-    // [platformDynamicColorScheme] returns null everywhere else.
     dynamicColor: Boolean = true,
     ignoreUserPreference: Boolean = false,
     content: @Composable () -> Unit
 ) {
     val prefs = LocalThemePreferences.current
-    val forcedDarkTheme = if (!ignoreUserPreference && prefs.forceTheme) {
-        prefs.isDarkMode
-    } else {
-        darkTheme
+    val mode = if (ignoreUserPreference) AppThemeMode.FOLLOW_SYSTEM else AppThemeMode.fromValue(prefs.themeMode)
+
+    val isNothingTheme = !ignoreUserPreference && (mode == AppThemeMode.NOTHING || mode == AppThemeMode.NOTHING_LIGHT)
+    val isMonochrome = !ignoreUserPreference && (mode == AppThemeMode.MONOCHROME || mode == AppThemeMode.MONOCHROME_OLED)
+    val forcedDarkTheme = when {
+        ignoreUserPreference -> darkTheme
+        mode == AppThemeMode.NOTHING -> true
+        mode == AppThemeMode.NOTHING_LIGHT -> false
+        mode == AppThemeMode.LIGHT -> false
+        mode == AppThemeMode.DARK || mode == AppThemeMode.AMOLED || mode == AppThemeMode.MONOCHROME_OLED -> true
+        prefs.forceTheme -> prefs.isDarkMode
+        else -> darkTheme
     }
-    val isAmoledMode = !ignoreUserPreference && prefs.amoledMode
-    val themeColorSeed = if (ignoreUserPreference) {
-        THEME_SEED_SYSTEM
-    } else {
-        prefs.themeColorSeed
-    }
-    val useSystemFont = !ignoreUserPreference && prefs.useSystemFont
-    val dynamicScheme = if (dynamicColor) {
+    val isAmoledMode = !ignoreUserPreference && (
+        mode == AppThemeMode.AMOLED ||
+            mode == AppThemeMode.MONOCHROME_OLED ||
+            prefs.amoledMode
+        )
+
+    val effectiveDynamicColor = dynamicColor && (ignoreUserPreference || prefs.dynamicColor)
+    val themeColorSeed = if (ignoreUserPreference) THEME_SEED_SYSTEM else prefs.themeColorSeed
+
+    val dynamicScheme = if (effectiveDynamicColor && !isNothingTheme && !isMonochrome) {
         platformDynamicColorScheme(forcedDarkTheme)
     } else {
         null
     }
-    val colorScheme = remember(dynamicScheme, forcedDarkTheme, isAmoledMode, themeColorSeed) {
+
+    val colorScheme = remember(dynamicScheme, forcedDarkTheme, isAmoledMode, themeColorSeed, isNothingTheme, isMonochrome) {
         when {
+            isNothingTheme -> nothingColorScheme(forcedDarkTheme)
+            isMonochrome -> {
+                val base = neutralColorScheme(forcedDarkTheme, isAmoledMode).toGrayscaleColorScheme()
+                if (isAmoledMode && forcedDarkTheme) base.maybeAmoled(true) else base
+            }
             themeColorSeed == THEME_SEED_NEUTRAL ->
                 neutralColorScheme(forcedDarkTheme, isAmoledMode)
-
             themeColorSeed != THEME_SEED_SYSTEM -> {
                 val seedArgb = themeColorSeed.toLongOrNull(16)?.toInt() ?: seed.value.toInt()
                 colorSchemeFromSeed(seedArgb, forcedDarkTheme, isAmoledMode)
             }
-
             dynamicScheme != null -> dynamicScheme.maybeAmoled(isAmoledMode && forcedDarkTheme)
-
-            else ->
-                if (forcedDarkTheme) DarkColors.maybeAmoled(isAmoledMode) else LightColors
+            else -> if (forcedDarkTheme) DarkColors.maybeAmoled(isAmoledMode) else LightColors
         }
+    }
+
+    val nothingTokens = remember(forcedDarkTheme) {
+        if (forcedDarkTheme) NothingDarkTokens else NothingLightTokens
+    }
+
+    val selectedFont = if (ignoreUserPreference) AppFont.SYSTEM else AppFont.fromValue(prefs.appFont)
+    val customFontPath = if (ignoreUserPreference) "" else prefs.customFontPath
+    val resolvedFont = resolveAppFontFamily(selectedFont, customFontPath)
+    val dotMatrixFont = DotGothicFontFamily
+    val interFont = InterFontFamily
+    val monoFont = JetBrainsMonoFontFamily
+
+    val activeTypography = when {
+        isNothingTheme -> remember(dotMatrixFont, interFont, monoFont) {
+            buildNothingTypography(dotMatrixFont, interFont, monoFont)
+        }
+        !ignoreUserPreference && prefs.useSystemFont -> SystemTypography
+        selectedFont == AppFont.SYSTEM -> SystemTypography
+        else -> remember(resolvedFont) { buildExpressiveTypography(resolvedFont) }
     }
 
     MaterialTheme(
         colorScheme = colorScheme,
         shapes = Shapes,
-        typography = if (useSystemFont) SystemTypography else Typography
+        typography = activeTypography
     ) {
         CompositionLocalProvider(
             LocalGalleryDarkTheme provides forcedDarkTheme,
+            LocalIsNothingTheme provides isNothingTheme,
+            LocalNothingTokens provides nothingTokens,
             LocalOverscrollFactory provides null,
             content = content
         )

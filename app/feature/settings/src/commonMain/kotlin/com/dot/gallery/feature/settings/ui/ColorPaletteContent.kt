@@ -200,7 +200,10 @@ fun ColorPaletteContent(
     appIcon: (@Composable (alias: String) -> Unit)? = null,
     onAppAliasChange: (name: String, logo: String) -> Unit = { _, _ -> },
     onOpenAppIcon: (() -> Unit)? = null,
+    onOpenAppFont: (() -> Unit)? = null,
+    onOpenThemeAndColours: (() -> Unit)? = null,
     currentAppIconName: String = "Default Icon",
+    currentAppFontName: String = "System Default",
 ) {
     var detailKey by rememberSaveable { mutableStateOf<String?>(null) }
     val contentScrollState = rememberScrollState()
@@ -673,32 +676,124 @@ fun ColorPaletteContent(
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 previewCard(156.dp)
-                if (onOpenAppIcon != null) {
-                    androidx.compose.material3.Surface(
-                        onClick = onOpenAppIcon,
-                        shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp),
-                        color = androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainerLow,
+                if (onOpenAppIcon != null || onOpenAppFont != null || onOpenThemeAndColours != null) {
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 8.dp)
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 14.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "App Icon",
-                                    style = androidx.compose.material3.MaterialTheme.typography.titleMedium,
-                                    color = androidx.compose.material3.MaterialTheme.colorScheme.onSurface
-                                )
-                                Text(
-                                    text = currentAppIconName,
-                                    style = androidx.compose.material3.MaterialTheme.typography.bodyMedium,
-                                    color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                        Text(
+                            text = "THEME",
+                            style = androidx.compose.material3.MaterialTheme.typography.labelLarge,
+                            color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(start = 8.dp, top = 4.dp, bottom = 8.dp)
+                        )
+                        if (onOpenAppIcon != null) {
+                            androidx.compose.material3.Surface(
+                                onClick = onOpenAppIcon,
+                                shape = androidx.compose.foundation.shape.RoundedCornerShape(
+                                    topStart = 20.dp, topEnd = 20.dp, bottomStart = 4.dp, bottomEnd = 4.dp
+                                ),
+                                color = androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainerLow,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    androidx.compose.material3.Icon(
+                                        imageVector = Icons.Outlined.Apps,
+                                        contentDescription = null,
+                                        tint = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(24.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(16.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = "App Icon",
+                                            style = androidx.compose.material3.MaterialTheme.typography.titleMedium,
+                                            color = androidx.compose.material3.MaterialTheme.colorScheme.onSurface
+                                        )
+                                        Text(
+                                            text = "Choose your launcher icon ($currentAppIconName)",
+                                            style = androidx.compose.material3.MaterialTheme.typography.bodyMedium,
+                                            color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        if (onOpenAppFont != null) {
+                            androidx.compose.material3.Surface(
+                                onClick = onOpenAppFont,
+                                shape = androidx.compose.foundation.shape.RoundedCornerShape(4.dp),
+                                color = androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainerLow,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp, vertical = 16.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "a\u0431",
+                                        style = androidx.compose.material3.MaterialTheme.typography.titleMedium,
+                                        color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Spacer(modifier = Modifier.width(18.dp))
+                                    Text(
+                                        text = "App Font",
+                                        style = androidx.compose.material3.MaterialTheme.typography.titleMedium,
+                                        color = androidx.compose.material3.MaterialTheme.colorScheme.onSurface,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    Text(
+                                        text = currentAppFontName,
+                                        style = androidx.compose.material3.MaterialTheme.typography.bodyMedium,
+                                        color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                        if (onOpenThemeAndColours != null) {
+                            androidx.compose.material3.Surface(
+                                onClick = onOpenThemeAndColours,
+                                shape = androidx.compose.foundation.shape.RoundedCornerShape(
+                                    topStart = 4.dp, topEnd = 4.dp, bottomStart = 20.dp, bottomEnd = 20.dp
+                                ),
+                                color = androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainerLow,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    androidx.compose.material3.Icon(
+                                        imageVector = Icons.Outlined.Palette,
+                                        contentDescription = null,
+                                        tint = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(24.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(16.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = "Theme",
+                                            style = androidx.compose.material3.MaterialTheme.typography.titleMedium,
+                                            color = androidx.compose.material3.MaterialTheme.colorScheme.onSurface
+                                        )
+                                        Text(
+                                            text = "Customize your app theme",
+                                            style = androidx.compose.material3.MaterialTheme.typography.bodyMedium,
+                                            color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
                             }
                         }
                     }

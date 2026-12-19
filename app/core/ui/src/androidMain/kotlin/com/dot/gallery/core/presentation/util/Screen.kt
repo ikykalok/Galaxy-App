@@ -100,6 +100,8 @@ sealed class Screen(val route: String) {
     data object SettingsScreen : Screen("settings_screen")
     data object ColorPaletteScreen : Screen("color_palette_screen")
     data object AppIconScreen : Screen("app_icon_screen")
+    data object AppFontScreen : Screen("app_font_screen")
+    data object ThemeAndColoursScreen : Screen("theme_and_colours_screen")
     data object SettingsGeneralScreen : Screen("settings_general_screen")
     data object SettingsSmartFeaturesScreen : Screen("settings_smart_features_screen")
     data object SettingsCloudIndexingScreen : Screen("settings_cloud_indexing_screen")

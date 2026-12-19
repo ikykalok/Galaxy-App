@@ -32,6 +32,9 @@ import com.dot.gallery.feature.settings.ui.ColorPaletteState
 import com.dot.gallery.core.presentation.util.shouldShowManualCartoKeySetting
 import com.dot.gallery.app.presentation.util.changeAppAlias
 import com.dot.gallery.app.presentation.util.restartApplication
+import com.dot.gallery.core.ui.settings.rememberPreference
+import com.dot.gallery.domain.settings.SettingsKeys
+import com.dot.gallery.ui.theme.AppFont
 import com.dot.gallery.ui.theme.isDarkTheme
 import com.dot.gallery.BuildConfig
 import com.google.accompanist.drawablepainter.rememberDrawablePainter
@@ -46,10 +49,21 @@ import com.dot.gallery.R
  */
 @Composable
 fun ColorPaletteScreen(
-    navigateToAppIcon: () -> Unit = {}
+    navigateToAppIcon: () -> Unit = {},
+    navigateToAppFont: () -> Unit = {},
+    navigateToThemeAndColours: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val selectedIconOption = remember { AppIconManager.getSelectedOption(context) }
+    val appFontValue by rememberPreference(SettingsKeys.appFont)
+    val activeFontLabel = when (AppFont.fromValue(appFontValue)) {
+        AppFont.SYSTEM -> "System Default"
+        AppFont.GOOGLE_SANS -> "Google Sans"
+        AppFont.SANS_FLEX -> "Sans Flex"
+        AppFont.OUTFIT -> "Outfit"
+        AppFont.PLUS_JAKARTA_SANS -> "Plus Jakarta Sans"
+        AppFont.CUSTOM -> "Custom"
+    }
     val scope = rememberCoroutineScope()
     val isDark = isDarkTheme()
 
@@ -98,7 +112,10 @@ fun ColorPaletteScreen(
         appIcon = { alias -> LauncherIcon(alias) },
         onAppAliasChange = { _, _ -> },
         onOpenAppIcon = navigateToAppIcon,
+        onOpenAppFont = navigateToAppFont,
+        onOpenThemeAndColours = navigateToThemeAndColours,
         currentAppIconName = selectedIconOption.title,
+        currentAppFontName = activeFontLabel,
     )
 }
 

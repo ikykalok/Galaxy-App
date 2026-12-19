@@ -1,16 +1,22 @@
 package com.dot.gallery.app.presentation.settings.subsettings
 
+import android.graphics.Bitmap
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -19,6 +25,9 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.outlined.Image
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -40,10 +49,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.google.accompanist.drawablepainter.rememberDrawablePainter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -57,6 +66,62 @@ fun AppIconScreen(
     val scope = rememberCoroutineScope()
     val iconOptions = remember { AppIconManager.options }
     var selectedIconId by remember { mutableStateOf(AppIconManager.getSelectedIconId(context)) }
+    var customIconSource by remember { mutableStateOf<Bitmap?>(null) }
+
+    val pickCustomIcon = rememberLauncherForActivityResult(
+        ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val bitmap = withContext(Dispatchers.IO) { CustomIconShortcut.decode(context, uri) }
+            if (bitmap != null) {
+                customIconSource = bitmap
+            } else {
+                Toast.makeText(context, "Could not load selected image", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    fun startCustomIcon() {
+        if (!CustomIconShortcut.isSupported(context)) {
+            Toast.makeText(
+                context,
+                "Your launcher does not support pinned shortcuts",
+                Toast.LENGTH_SHORT
+            ).show()
+            return
+        }
+        pickCustomIcon.launch(
+            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+        )
+    }
+
+    fun addCustomIcon(source: Bitmap, zoom: Float, panX: Float, panY: Float, label: String) {
+        scope.launch {
+            val result = withContext(Dispatchers.IO) {
+                val icon = CustomIconShortcut.render(source, zoom, panX, panY)
+                CustomIconShortcut.pin(context, icon, label)
+            }
+            val message = when (result) {
+                CustomIconShortcut.PinResult.REQUESTED -> "Shortcut requested for home screen"
+                CustomIconShortcut.PinResult.UPDATED -> "Home screen icon updated"
+                CustomIconShortcut.PinResult.FAILED -> "Could not create home screen icon"
+            }
+            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    customIconSource?.let { source ->
+        CustomIconEditorDialog(
+            source = source,
+            defaultLabel = "Galaxy",
+            onDismiss = { customIconSource = null },
+            onConfirm = { zoom, panX, panY, label ->
+                customIconSource = null
+                addCustomIcon(source, zoom, panX, panY, label)
+            },
+        )
+    }
 
     Scaffold(
         topBar = {
@@ -90,13 +155,54 @@ fun AppIconScreen(
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
+            item(key = "custom_icon", contentType = "custom_icon") {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(24.dp),
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+                    ),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(onClick = ::startCustomIcon)
+                            .padding(horizontal = 20.dp, vertical = 16.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Image,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(36.dp)
+                        )
+                        Spacer(modifier = Modifier.width(20.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Custom icon",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = "Use a picture from your gallery as an icon on your home screen",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(18.dp))
+            }
+
             item(key = "header", contentType = "header") {
                 Text(
                     text = "Choose your launcher icon",
-                    style = MaterialTheme.typography.titleSmall,
+                    style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(start = 4.dp, top = 4.dp, bottom = 12.dp)
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(start = 4.dp, bottom = 10.dp)
                 )
             }
 
@@ -110,28 +216,16 @@ fun AppIconScreen(
                 val isSelected = option.id == selectedIconId
 
                 val shape = RoundedCornerShape(
-                    topStart = if (isFirst) 22.dp else 4.dp,
-                    topEnd = if (isFirst) 22.dp else 4.dp,
-                    bottomStart = if (isLast) 22.dp else 4.dp,
-                    bottomEnd = if (isLast) 22.dp else 4.dp
+                    topStart = if (isFirst) 24.dp else 4.dp,
+                    topEnd = if (isFirst) 24.dp else 4.dp,
+                    bottomStart = if (isLast) 24.dp else 4.dp,
+                    bottomEnd = if (isLast) 24.dp else 4.dp
                 )
 
                 val containerColor = if (isSelected) {
-                    MaterialTheme.colorScheme.primaryContainer
+                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
                 } else {
-                    MaterialTheme.colorScheme.surfaceContainerLow
-                }
-
-                val titleColor = if (isSelected) {
-                    MaterialTheme.colorScheme.onPrimaryContainer
-                } else {
-                    MaterialTheme.colorScheme.onSurface
-                }
-
-                val subtitleColor = if (isSelected) {
-                    MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
+                    MaterialTheme.colorScheme.surfaceContainerHigh
                 }
 
                 Row(
@@ -147,26 +241,32 @@ fun AppIconScreen(
                                         AppIconManager.setAppIcon(context, option.id)
                                     }
                                     if (success) {
-                                        Toast
-                                            .makeText(context, "App icon updated", Toast.LENGTH_SHORT)
-                                            .show()
+                                        Toast.makeText(context, "App icon updated", Toast.LENGTH_SHORT).show()
                                     }
                                 }
                             }
                         }
-                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                        .padding(horizontal = 20.dp, vertical = 14.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Image(
-                        painter = painterResource(id = option.previewRes),
-                        contentDescription = option.title,
-                        contentScale = ContentScale.Fit,
+                    val previewDrawable = remember(option.id) {
+                        AppIconManager.loadPreviewDrawable(context, option)
+                    }
+                    Box(
                         modifier = Modifier
-                            .size(50.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                    )
+                            .size(44.dp)
+                            .clip(RoundedCornerShape(12.dp)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Image(
+                            painter = rememberDrawablePainter(drawable = previewDrawable),
+                            contentDescription = option.title,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
 
-                    Spacer(modifier = Modifier.width(16.dp))
+                    Spacer(modifier = Modifier.width(18.dp))
 
                     Column(
                         modifier = Modifier.weight(1f),
@@ -175,21 +275,21 @@ fun AppIconScreen(
                         Text(
                             text = option.title,
                             style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = titleColor,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
                             text = option.subtitle,
                             style = MaterialTheme.typography.bodyMedium,
-                            color = subtitleColor,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
 
-                    Spacer(modifier = Modifier.width(12.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
 
                     RadioButton(
                         selected = isSelected,

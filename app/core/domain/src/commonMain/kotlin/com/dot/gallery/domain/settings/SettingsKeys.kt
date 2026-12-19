@@ -29,6 +29,10 @@ object SettingsKeys {
     /** Mirrors `com.dot.gallery.ui.theme.THEME_SEED_SYSTEM` — domain cannot depend on ui. */
     val themeColorSeed = PrefKey.string("theme_color_seed", default = "system")
     val useSystemFont = PrefKey.bool("use_system_font", default = false)
+    val appFont = PrefKey.string("app_font", default = "system")
+    val customFontPath = PrefKey.string("custom_font_path", default = "")
+    val themeMode = PrefKey.string("theme_mode", default = "follow_system")
+    val dynamicColor = PrefKey.bool("dynamic_color", default = true)
 
     // Appearance / visual effects
     val allowBlur = PrefKey.bool("allow_blur", default = true)

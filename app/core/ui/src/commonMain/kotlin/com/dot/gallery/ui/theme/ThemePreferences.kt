@@ -8,6 +8,36 @@ package com.dot.gallery.ui.theme
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.compositionLocalOf
 
+enum class AppFont(val value: String) {
+    SYSTEM("system"),
+    GOOGLE_SANS("google_sans"),
+    SANS_FLEX("sans_flex"),
+    OUTFIT("outfit"),
+    PLUS_JAKARTA_SANS("plus_jakarta_sans"),
+    CUSTOM("custom");
+
+    companion object {
+        fun fromValue(value: String): AppFont =
+            entries.firstOrNull { it.value == value } ?: SYSTEM
+    }
+}
+
+enum class AppThemeMode(val value: String) {
+    NOTHING("nothing"),
+    NOTHING_LIGHT("nothing_light"),
+    FOLLOW_SYSTEM("follow_system"),
+    LIGHT("light"),
+    DARK("dark"),
+    AMOLED("amoled"),
+    MONOCHROME("monochrome"),
+    MONOCHROME_OLED("monochrome_oled");
+
+    companion object {
+        fun fromValue(value: String): AppThemeMode =
+            entries.firstOrNull { it.value == value } ?: FOLLOW_SYSTEM
+    }
+}
+
 /** Resolved user theming choices, provided above each composable root. */
 @Immutable
 data class ThemePreferences(
@@ -16,6 +46,10 @@ data class ThemePreferences(
     val amoledMode: Boolean = false,
     val themeColorSeed: String = THEME_SEED_SYSTEM,
     val useSystemFont: Boolean = false,
+    val appFont: String = AppFont.SYSTEM.value,
+    val customFontPath: String = "",
+    val themeMode: String = AppThemeMode.FOLLOW_SYSTEM.value,
+    val dynamicColor: Boolean = true,
 )
 
 val LocalThemePreferences = compositionLocalOf { ThemePreferences() }
