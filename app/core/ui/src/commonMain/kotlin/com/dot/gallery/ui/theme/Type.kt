@@ -193,7 +193,7 @@ fun resolveAppFontFamily(appFont: AppFont, customFontPath: String): FontFamily {
     }
 }
 
-fun buildExpressiveTypography(brandFont: FontFamily, plainFont: FontFamily = FontFamily.Default): Typography =
+fun buildExpressiveTypography(brandFont: FontFamily, plainFont: FontFamily = brandFont): Typography =
     Typography(
         displayLarge = TextStyle(fontFamily = brandFont, fontWeight = FontWeight.Normal, fontSize = 57.sp, lineHeight = 64.sp, letterSpacing = (-0.25).sp),
         displayMedium = TextStyle(fontFamily = brandFont, fontWeight = FontWeight.Normal, fontSize = 45.sp, lineHeight = 52.sp, letterSpacing = 0.sp),

@@ -99,12 +99,11 @@ fun GalleryTheme(
     val monoFont = JetBrainsMonoFontFamily
 
     val activeTypography = when {
-        isNothingTheme -> remember(dotMatrixFont, interFont, monoFont) {
+        isNothingTheme && selectedFont == AppFont.SYSTEM -> remember(dotMatrixFont, interFont, monoFont) {
             buildNothingTypography(dotMatrixFont, interFont, monoFont)
         }
-        !ignoreUserPreference && prefs.useSystemFont -> SystemTypography
         selectedFont == AppFont.SYSTEM -> SystemTypography
-        else -> remember(resolvedFont) { buildExpressiveTypography(resolvedFont) }
+        else -> remember(resolvedFont) { buildExpressiveTypography(resolvedFont, resolvedFont) }
     }
 
     MaterialTheme(

@@ -3,8 +3,12 @@ package com.dot.gallery.app.presentation.settings.subsettings
 import android.content.ComponentName
 import android.content.Context
 import android.content.pm.PackageManager
+import android.graphics.BitmapFactory
 import android.graphics.drawable.Drawable
 import androidx.appcompat.content.res.AppCompatResources
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.core.graphics.drawable.toBitmap
 
 data class AppIconOption(
     val id: String,
@@ -458,6 +462,23 @@ object AppIconManager {
             context.packageName
         )
         return if (resId != 0) AppCompatResources.getDrawable(context, resId) else null
+    }
+
+    fun loadPreviewBitmap(context: Context, option: AppIconOption, sizePx: Int = 192): ImageBitmap? {
+        val resId = context.resources.getIdentifier(
+            option.previewResName,
+            option.previewResType,
+            context.packageName
+        )
+        if (resId == 0) return null
+        if (option.previewResType == "drawable") {
+            BitmapFactory.decodeResource(context.resources, resId)?.let {
+                return it.asImageBitmap()
+            }
+        }
+        return AppCompatResources.getDrawable(context, resId)
+            ?.toBitmap(width = sizePx, height = sizePx)
+            ?.asImageBitmap()
     }
 
     fun getSelectedIconId(context: Context): String {

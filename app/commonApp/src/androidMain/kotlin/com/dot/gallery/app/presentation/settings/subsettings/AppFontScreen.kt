@@ -87,7 +87,10 @@ fun AppFontScreen(
             val savedPath = withContext(Dispatchers.IO) {
                 runCatching {
                     val fontsDir = File(context.filesDir, "fonts").apply { mkdirs() }
-                    val destFile = File(fontsDir, "custom_font.ttf")
+                    fontsDir.listFiles()?.forEach { old ->
+                        if (old.name.startsWith("custom_font")) old.delete()
+                    }
+                    val destFile = File(fontsDir, "custom_font_${System.currentTimeMillis()}.ttf")
                     context.contentResolver.openInputStream(uri)?.use { input ->
                         FileOutputStream(destFile).use { output ->
                             input.copyTo(output)

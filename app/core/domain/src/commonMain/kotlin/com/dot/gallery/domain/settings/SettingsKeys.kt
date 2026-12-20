@@ -31,7 +31,7 @@ object SettingsKeys {
     val useSystemFont = PrefKey.bool("use_system_font", default = false)
     val appFont = PrefKey.string("app_font", default = "system")
     val customFontPath = PrefKey.string("custom_font_path", default = "")
-    val themeMode = PrefKey.string("theme_mode", default = "follow_system")
+    val themeMode = PrefKey.string("theme_mode", default = "light")
     val dynamicColor = PrefKey.bool("dynamic_color", default = true)
 
     // Appearance / visual effects

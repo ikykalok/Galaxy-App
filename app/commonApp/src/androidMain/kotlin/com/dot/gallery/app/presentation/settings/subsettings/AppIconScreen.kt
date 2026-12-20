@@ -26,6 +26,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.outlined.Image
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -35,7 +37,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -47,12 +51,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.google.accompanist.drawablepainter.rememberDrawablePainter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -66,6 +71,7 @@ fun AppIconScreen(
     val scope = rememberCoroutineScope()
     val iconOptions = remember { AppIconManager.options }
     var selectedIconId by remember { mutableStateOf(AppIconManager.getSelectedIconId(context)) }
+    var pendingOption by remember { mutableStateOf<AppIconOption?>(null) }
     var customIconSource by remember { mutableStateOf<Bitmap?>(null) }
 
     val pickCustomIcon = rememberLauncherForActivityResult(
@@ -120,6 +126,69 @@ fun AppIconScreen(
                 customIconSource = null
                 addCustomIcon(source, zoom, panX, panY, label)
             },
+        )
+    }
+
+    pendingOption?.let { optionToApply ->
+        val dialogBitmap = remember(optionToApply.id) {
+            AppIconManager.loadPreviewBitmap(context, optionToApply, 256)
+        }
+        AlertDialog(
+            onDismissRequest = { pendingOption = null },
+            icon = {
+                if (dialogBitmap != null) {
+                    Image(
+                        bitmap = dialogBitmap,
+                        contentDescription = optionToApply.title,
+                        contentScale = ContentScale.Crop,
+                        filterQuality = FilterQuality.High,
+                        modifier = Modifier
+                            .size(72.dp)
+                            .clip(RoundedCornerShape(18.dp))
+                    )
+                }
+            },
+            title = {
+                Text(
+                    text = "Change App Icon?",
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center
+                )
+            },
+            text = {
+                Text(
+                    text = "Apply \"${optionToApply.title}\" as your Galaxy app icon? Your home screen launcher may take a moment to update.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        pendingOption = null
+                        selectedIconId = optionToApply.id
+                        scope.launch {
+                            val success = withContext(Dispatchers.IO) {
+                                AppIconManager.setAppIcon(context, optionToApply.id)
+                            }
+                            if (success) {
+                                Toast.makeText(context, "App icon updated", Toast.LENGTH_SHORT).show()
+                            } else {
+                                Toast.makeText(context, "Failed to update app icon", Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    }
+                ) {
+                    Text("OK")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingOption = null }) {
+                    Text("Cancel")
+                }
+            }
         )
     }
 
@@ -235,35 +304,30 @@ fun AppIconScreen(
                         .background(containerColor)
                         .clickable {
                             if (selectedIconId != option.id) {
-                                selectedIconId = option.id
-                                scope.launch {
-                                    val success = withContext(Dispatchers.IO) {
-                                        AppIconManager.setAppIcon(context, option.id)
-                                    }
-                                    if (success) {
-                                        Toast.makeText(context, "App icon updated", Toast.LENGTH_SHORT).show()
-                                    }
-                                }
+                                pendingOption = option
                             }
                         }
                         .padding(horizontal = 20.dp, vertical = 14.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    val previewDrawable = remember(option.id) {
-                        AppIconManager.loadPreviewDrawable(context, option)
+                    val previewBitmap = remember(option.id) {
+                        AppIconManager.loadPreviewBitmap(context, option, 192)
                     }
                     Box(
                         modifier = Modifier
-                            .size(44.dp)
-                            .clip(RoundedCornerShape(12.dp)),
+                            .size(52.dp)
+                            .clip(RoundedCornerShape(14.dp)),
                         contentAlignment = Alignment.Center
                     ) {
-                        Image(
-                            painter = rememberDrawablePainter(drawable = previewDrawable),
-                            contentDescription = option.title,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize()
-                        )
+                        if (previewBitmap != null) {
+                            Image(
+                                bitmap = previewBitmap,
+                                contentDescription = option.title,
+                                contentScale = ContentScale.Crop,
+                                filterQuality = FilterQuality.High,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
                     }
 
                     Spacer(modifier = Modifier.width(18.dp))
@@ -287,6 +351,22 @@ fun AppIconScreen(
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
+                    }
+
+                    if (option.id == "default") {
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = MaterialTheme.colorScheme.secondaryContainer,
+                        ) {
+                            Text(
+                                text = "Default",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                            )
+                        }
                     }
 
                     Spacer(modifier = Modifier.width(8.dp))

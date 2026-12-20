@@ -48,7 +48,7 @@ data class ThemePreferences(
     val useSystemFont: Boolean = false,
     val appFont: String = AppFont.SYSTEM.value,
     val customFontPath: String = "",
-    val themeMode: String = AppThemeMode.FOLLOW_SYSTEM.value,
+    val themeMode: String = AppThemeMode.LIGHT.value,
     val dynamicColor: Boolean = true,
 )
 

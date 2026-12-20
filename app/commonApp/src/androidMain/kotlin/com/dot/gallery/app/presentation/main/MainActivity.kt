@@ -217,12 +217,7 @@ class MainActivity : AppCompatActivity() {
                         val isScrolling = remember { mutableStateOf(false) }
                         val bottomBarState = rememberSaveable { mutableStateOf(true) }
                         val systemBarFollowThemeState = rememberSaveable { mutableStateOf(true) }
-                        val forcedTheme by rememberForceTheme()
-                        val localDarkTheme by rememberIsDarkMode()
-                        val systemDarkTheme = isSystemInDarkTheme()
-                        val darkTheme by remember(forcedTheme, localDarkTheme, systemDarkTheme) {
-                            mutableStateOf(if (forcedTheme) localDarkTheme else systemDarkTheme)
-                        }
+                        val darkTheme = isDarkTheme()
                         LaunchedEffect(eventHandler, navController, mediaViewerOverlayController) {
                             lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
                                 val navigateAction: (String) -> Unit = { route ->
