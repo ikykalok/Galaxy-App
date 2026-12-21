@@ -13,7 +13,7 @@ on:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 permissions:
   contents: write
@@ -250,12 +250,26 @@ jobs:
           done
 
           if [ "$UPLOAD_OK" -ne 1 ]; then
-            echo "::error::Failed to upload APK asset after 3 attempts!"
-            exit 1
+            echo "gh release upload failed; falling back to streaming curl upload..."
+            UPLOAD_URL=$(gh api "repos/${{ github.repository }}/releases/tags/$TAG" --jq '.upload_url' | sed 's/{?name,label}$//')
+            ASSET_NAME=$(basename "$APK_PATH")
+            ENCODED_NAME=$(python3 -c "import urllib.parse, sys; print(urllib.parse.quote(sys.argv[1]))" "$ASSET_NAME")
+            curl --fail-with-body --retry 3 --retry-delay 15 --max-time 1800 -sS -X POST \
+              -H "Authorization: Bearer $GH_TOKEN" \
+              -H "Accept: application/vnd.github+json" \
+              -H "Content-Type: application/vnd.android.package-archive" \
+              --data-binary "@$APK_PATH" \
+              "${UPLOAD_URL}?name=${ENCODED_NAME}&label=${ENCODED_NAME}"
+            UPLOAD_OK=1
           fi
 
           echo "Verifying uploaded release asset..."
+          REMOTE_SIZE=$(gh release view "$TAG" --json assets --jq '.assets[0].size // 0')
           gh release view "$TAG" --json url,assets --jq '{url: .url, assets: [.assets[] | {name: .name, size: .size}]}'
+          if [ "$REMOTE_SIZE" -ne "$APK_SIZE" ]; then
+            echo "::error::Uploaded asset size ($REMOTE_SIZE) does not match local APK size ($APK_SIZE)!"
+            exit 1
+          fi
 
       - name: Clean up temporary secrets from runner
         if: always()
