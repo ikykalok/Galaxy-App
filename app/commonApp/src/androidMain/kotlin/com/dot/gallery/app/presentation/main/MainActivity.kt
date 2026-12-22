@@ -77,6 +77,7 @@ import com.dot.gallery.app.presentation.util.currentLauncherAlias
 import com.dot.gallery.app.presentation.util.toggleOrientation
 import com.dot.gallery.app.presentation.widget.data.WidgetDeepLink
 import com.dot.gallery.ui.theme.GalleryTheme
+import com.dot.gallery.ui.theme.isDarkTheme
 import com.dot.gallery.core.image.thumbnail.ThumbnailTelemetry
 import com.dot.gallery.core.metrics.StartupTracer
 import com.dot.gallery.injection.ComponentOwner
