@@ -70,7 +70,7 @@ fun SetupWelcomeContent(
     modifier: Modifier = Modifier,
     onSkip: (() -> Unit)? = null,
 ) {
-    val hand = CaveatFontFamily()
+    val hand = CaveatFontFamily
     Box(
         modifier = modifier
             .fillMaxSize()
