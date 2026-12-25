@@ -70,7 +70,7 @@ fun GalleryTheme(
         null
     }
 
-    val colorScheme = remember(dynamicScheme, forcedDarkTheme, isAmoledMode, themeColorSeed, isNothingTheme, isNoTypeTheme, isMonochrome) {
+    val colorScheme = remember(dynamicScheme, effectiveDynamicColor, forcedDarkTheme, isAmoledMode, themeColorSeed, isNothingTheme, isNoTypeTheme, isMonochrome) {
         when {
             isNothingTheme -> nothingColorScheme(forcedDarkTheme)
             isNoTypeTheme -> noTypeColorScheme()
@@ -78,6 +78,8 @@ fun GalleryTheme(
                 val base = neutralColorScheme(forcedDarkTheme, isAmoledMode).toGrayscaleColorScheme()
                 if (isAmoledMode && forcedDarkTheme) base.maybeAmoled(true) else base
             }
+            effectiveDynamicColor && dynamicScheme != null && themeColorSeed == THEME_SEED_SYSTEM ->
+                dynamicScheme.maybeAmoled(isAmoledMode && forcedDarkTheme)
             themeColorSeed == THEME_SEED_NEUTRAL ->
                 neutralColorScheme(forcedDarkTheme, isAmoledMode)
             themeColorSeed != THEME_SEED_SYSTEM -> {

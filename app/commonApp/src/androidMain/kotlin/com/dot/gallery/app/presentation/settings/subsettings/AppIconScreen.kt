@@ -45,9 +45,11 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -310,8 +312,15 @@ fun AppIconScreen(
                         .padding(horizontal = 20.dp, vertical = 14.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    val previewBitmap = remember(option.id) {
-                        AppIconManager.loadPreviewBitmap(context, option, 192)
+                    val previewBitmap by produceState<ImageBitmap?>(
+                        initialValue = AppIconManager.getCachedPreviewBitmap(option.id),
+                        key1 = option.id,
+                    ) {
+                        if (value == null) {
+                            value = withContext(Dispatchers.IO) {
+                                AppIconManager.loadPreviewBitmap(context, option, 192)
+                            }
+                        }
                     }
                     Box(
                         modifier = Modifier
@@ -319,9 +328,9 @@ fun AppIconScreen(
                             .clip(RoundedCornerShape(14.dp)),
                         contentAlignment = Alignment.Center
                     ) {
-                        if (previewBitmap != null) {
+                        previewBitmap?.let { bmp ->
                             Image(
-                                bitmap = previewBitmap,
+                                bitmap = bmp,
                                 contentDescription = option.title,
                                 contentScale = ContentScale.Crop,
                                 filterQuality = FilterQuality.High,

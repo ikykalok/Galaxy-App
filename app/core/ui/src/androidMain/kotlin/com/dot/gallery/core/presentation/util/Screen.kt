@@ -237,20 +237,6 @@ sealed class Screen(val route: String) {
             "$route?mediaUri=${Uri.encode(mediaUri)}&isVideo=$isVideo"
     }
 
-    data object HelpScreen : Screen("help_screen")
-
-    data object TutorialCategoryScreen : Screen("tutorial_category_screen") {
-        fun category() = "$route?category={category}"
-        fun category(category: String) = "$route?category=${Uri.encode(category)}"
-    }
-
-    data object TutorialDetailScreen : Screen("tutorial_detail_screen") {
-        fun tipId() = "$route?tipId={tipId}"
-        fun tipId(id: String) = "$route?tipId=${Uri.encode(id)}"
-    }
-
-    data object WhatsNewScreen : Screen("whats_new_screen")
-
     data object StoryViewerScreen : Screen("story_viewer_screen") {
         fun cardId() = "$route?cardId={cardId}"
         fun cardId(id: Long) = "$route?cardId=$id"

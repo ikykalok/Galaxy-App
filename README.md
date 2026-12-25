@@ -7,7 +7,7 @@
 [![License](https://img.shields.io/badge/License-Apache--2.0-2A2825)](./LICENSE)
 
 - **Package ID:** `com.ikykalok.Galaxy`
-- **Latest Version:** `v1.0.7`
+- **Latest Version:** `v1.0.8`
 - **Minimum Requirement:** Android 10 / 11+ (`arm64-v8a`)
 - **Maintainer:** Alok ([`ikykalok`](https://github.com/ikykalok))
 
@@ -29,7 +29,7 @@
 
 Download the latest signed APK directly from [GitHub Releases](https://github.com/ikykalok/Galaxy-App/releases/latest):
 
-1. Open the [latest release page](https://github.com/ikykalok/Galaxy-App/releases/latest) and download `Galaxy v1.0.7.apk`.
+1. Open the [latest release page](https://github.com/ikykalok/Galaxy-App/releases/latest) and download `Galaxy v1.0.8.apk`.
 2. Install the APK on your `arm64-v8a` Android device.
 3. All official **Galaxy** releases are signed with the same permanent release certificate (`versionCode` monotonically incremented), so new versions install seamlessly over existing installs without uninstalling or losing data.
 

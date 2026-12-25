@@ -88,7 +88,6 @@ import com.dot.gallery.app.presentation.frameextract.FrameExportFormat
 import com.dot.gallery.app.presentation.frameextract.components.FrameExportFormatContent
 import com.dot.gallery.core.presentation.components.CutoutSaveChoiceContent
 import com.dot.gallery.feature.editor.components.develop.RawExportSheetContent
-import com.dot.gallery.feature.help.ui.SupportSheetContent
 import com.dot.gallery.app.presentation.trashed.components.TrashFooterContent
 
 /** Mocked entries for [RedesignGalleryTest], grouped like the FigCraft page. */
@@ -337,16 +336,6 @@ object RedesignGalleryEntries {
         },
         GalleryEntry.Sheet("cutout-save") {
             CutoutSaveChoiceContent(onChoice = {}, onDismiss = {})
-        },
-        GalleryEntry.Sheet("support") {
-            SupportSheetContent(
-                options = listOf(
-                    OptionItem(text = "PayPal", onClick = {}),
-                    OptionItem(text = "Revolut", onClick = {}),
-                    OptionItem(text = "Crypto", onClick = {}),
-                ),
-                showingAddresses = false,
-            )
         },
     )
 

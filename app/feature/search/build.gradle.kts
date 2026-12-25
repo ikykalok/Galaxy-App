@@ -30,7 +30,6 @@ kotlin {
             implementation(project(":app:core:domain"))
             implementation(project(":app:core:data"))
             implementation(project(":app:feature:classifier"))
-            implementation(project(":app:feature:help"))
             implementation(project(":app:feature:library"))
             implementation(libs.cmp.runtime)
             implementation(libs.cmp.foundation)

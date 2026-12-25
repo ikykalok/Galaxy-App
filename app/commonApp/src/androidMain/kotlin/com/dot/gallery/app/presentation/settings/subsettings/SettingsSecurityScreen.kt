@@ -27,7 +27,7 @@ import com.dot.gallery.domain.settings.SettingsKeys
 import com.dot.gallery.feature.settings.ui.SettingsSecurityActions
 import com.dot.gallery.feature.settings.ui.SettingsSecurityContent
 import com.dot.gallery.feature.settings.ui.SettingsSecurityState
-import com.dot.gallery.feature.help.domain.SettingsSearchRegistry
+import com.dot.gallery.feature.settings.search.SettingsSearchRegistry
 import com.dot.gallery.core.presentation.util.Screen
 import kotlinx.coroutines.launch
 import com.dot.gallery.core.ui.settings.rememberPreference

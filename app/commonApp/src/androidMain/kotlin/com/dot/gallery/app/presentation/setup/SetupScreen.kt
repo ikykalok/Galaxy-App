@@ -57,7 +57,6 @@ import com.dot.gallery.feature.setup.ui.SetupCloudActions
 import com.dot.gallery.feature.setup.ui.SetupCloudState
 import com.dot.gallery.feature.setup.ui.SetupContent
 import com.dot.gallery.feature.setup.ui.LocalSetupReduceMotion
-import com.dot.gallery.feature.help.ui.rememberReduceMotion
 import com.dot.gallery.feature.setup.ui.SetupLooksFeelActions
 import com.dot.gallery.feature.setup.ui.SetupLooksFeelState
 import com.dot.gallery.feature.setup.ui.SetupMediaAccess
@@ -315,7 +314,14 @@ fun SetupScreen(onComplete: () -> Unit = {}) {
         )
     }
 
-    CompositionLocalProvider(LocalSetupReduceMotion provides rememberReduceMotion()) {
+    val reduceMotion = remember {
+        android.provider.Settings.Global.getFloat(
+            context.contentResolver,
+            android.provider.Settings.Global.ANIMATOR_DURATION_SCALE,
+            1f,
+        ) == 0f
+    }
+    CompositionLocalProvider(LocalSetupReduceMotion provides reduceMotion) {
     SetupContent(
         state = SetupState(
             pages = pages,

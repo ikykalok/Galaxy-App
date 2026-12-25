@@ -177,7 +177,7 @@ class GalleryApp : Application(), SingletonSketch.Factory, ComponentOwner {
         }
         val diskCache = DiskCache.Builder(context, FileSystem.SYSTEM)
             .directory(sketchCacheDirectory(context.cacheDir))
-            .maxSize(150 * 1024 * 1024).build()
+            .maxSize(256 * 1024 * 1024).build()
 
         memoryCache {
             MemoryCache.Builder(context)
@@ -185,7 +185,7 @@ class GalleryApp : Application(), SingletonSketch.Factory, ComponentOwner {
                 .build()
         }
 
-        decodeParallelismLimited(maxOf(2, Runtime.getRuntime().availableProcessors().coerceAtMost(6)))
+        decodeParallelismLimited(maxOf(4, Runtime.getRuntime().availableProcessors().coerceAtMost(8)))
 
         resultCache(diskCache)
         downloadCache(diskCache)

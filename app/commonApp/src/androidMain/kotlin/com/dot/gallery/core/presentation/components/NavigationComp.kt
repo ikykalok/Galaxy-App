@@ -92,10 +92,6 @@ import com.dot.gallery.app.presentation.dateformat.DateFormatScreen
 import com.dot.gallery.feature.exif.ui.SecurityInfoSheet
 import com.dot.gallery.feature.exif.ui.MetadataViewContent
 import com.dot.gallery.app.presentation.favorites.FavoriteScreen
-import com.dot.gallery.app.presentation.help.HelpScreen
-import com.dot.gallery.app.presentation.help.TutorialCategoryScreen
-import com.dot.gallery.app.presentation.help.TutorialDetailScreen
-import com.dot.gallery.app.presentation.help.HelpScreen
 import com.dot.gallery.app.presentation.ignored.IgnoredScreen
 import com.dot.gallery.app.presentation.duplicates.DuplicatesScreen
 import com.dot.gallery.app.presentation.duplicates.DuplicateSettingsScreen
@@ -1824,44 +1820,6 @@ fun NavigationComp(
                     sharedTransitionScope = sharedTransitionScope,
                     animatedContentScope = this
                 )
-            }
-
-            composable(Screen.HelpScreen()) {
-                HelpScreen()
-            }
-
-            composable(
-                route = Screen.TutorialCategoryScreen.category(),
-                arguments = listOf(
-                    navArgument(name = "category") {
-                        type = NavType.StringType
-                        defaultValue = ""
-                    }
-                )
-            ) { backStackEntry ->
-                val category = remember(backStackEntry) {
-                    backStackEntry.arguments?.getString("category", "") ?: ""
-                }
-                TutorialCategoryScreen(categoryName = category)
-            }
-
-            composable(
-                route = Screen.TutorialDetailScreen.tipId(),
-                arguments = listOf(
-                    navArgument(name = "tipId") {
-                        type = NavType.StringType
-                        defaultValue = ""
-                    }
-                )
-            ) { backStackEntry ->
-                val tipId = remember(backStackEntry) {
-                    backStackEntry.arguments?.getString("tipId", "") ?: ""
-                }
-                TutorialDetailScreen(tipId = tipId)
-            }
-
-            composable(Screen.WhatsNewScreen()) {
-                HelpScreen()
             }
 
             composable(Screen.LocationTimelineScreen.location()) { backStackEntry ->

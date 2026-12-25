@@ -7,7 +7,7 @@ import com.dot.gallery.core.encryption.EncryptionBackendState
 import com.dot.gallery.core.encryption.EncryptionRuntimeState
 import com.dot.gallery.core.presentation.components.util.MediaAccessState
 import com.dot.gallery.core.presentation.components.util.resolveMediaAccessState
-import com.dot.gallery.feature.help.domain.SettingsSearchRegistry
+import com.dot.gallery.feature.settings.search.SettingsSearchRegistry
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue

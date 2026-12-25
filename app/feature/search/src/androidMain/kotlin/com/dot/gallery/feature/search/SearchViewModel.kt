@@ -23,10 +23,6 @@ import com.dot.gallery.data.repository.MediaRepository
 import com.dot.gallery.domain.util.MediaGroupType
 import com.dot.gallery.domain.util.MediaOrder
 import com.dot.gallery.domain.util.getUri
-import com.dot.gallery.feature.help.domain.HelpSearchIndex
-import com.dot.gallery.feature.help.domain.HelpSearchItem
-import com.dot.gallery.feature.help.domain.HelpTipMatch
-import com.dot.gallery.feature.help.search.HelpFuzzyMatcher
 import com.dot.gallery.feature.library.CategoryMedia
 import com.frosch2010.fuzzywuzzy_kotlin.FuzzySearch
 import com.frosch2010.fuzzywuzzy_kotlin.ToStringFunction
@@ -196,29 +192,6 @@ class SearchViewModel @Inject constructor(
 
     private var _query = MutableStateFlow("")
     val query = _query.asStateFlow()
-
-    /** In-memory help/tips index backing the inline "Help" search section. */
-    private var helpSearchItemsCache: List<HelpSearchItem>? = null
-    private suspend fun helpSearchItems(): List<HelpSearchItem> =
-        helpSearchItemsCache ?: HelpSearchIndex.buildTips().also { helpSearchItemsCache = it }
-
-    /**
-     * Tips that strongly match the current query ([HelpTipMatch]), resolved instantly and
-     * independently of the media search pipeline ([searchJob]). Cancelling the media search
-     * never clears these, so both result kinds coexist over one query string. The fuzzy
-     * ranking only orders them; a loose fuzzy hit alone no longer puts a tip in photo search.
-     */
-    val tipResults: StateFlow<List<HelpSearchItem>> = _query
-        .map { q ->
-            if (q.isBlank()) emptyList()
-            else HelpTipMatch.strongMatches(HelpFuzzyMatcher.search(helpSearchItems(), q, limit = 50), q).take(8)
-        }
-        .flowOn(Dispatchers.Default)
-        .stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(5000),
-            initialValue = emptyList()
-        )
 
     private val _selectedImageMedia = MutableStateFlow<UriMedia?>(null)
     val selectedImageMedia = _selectedImageMedia.asStateFlow()

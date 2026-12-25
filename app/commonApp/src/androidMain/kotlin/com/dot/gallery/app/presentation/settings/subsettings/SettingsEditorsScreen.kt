@@ -25,7 +25,7 @@ import com.dot.gallery.core.logging.printWarn
 import com.dot.gallery.core.presentation.util.Screen
 import com.dot.gallery.domain.settings.EDITOR_BUILTIN
 import com.dot.gallery.domain.settings.EDITOR_STUDIO
-import com.dot.gallery.feature.help.domain.SettingsSearchRegistry
+import com.dot.gallery.feature.settings.search.SettingsSearchRegistry
 import com.dot.gallery.feature.settings.ui.EditAppEntry
 import com.dot.gallery.feature.settings.ui.SettingsEditorsContent
 import com.dot.gallery.feature.settings.ui.SettingsEditorsState

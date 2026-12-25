@@ -64,7 +64,6 @@ kotlin {
             api(project(":app:feature:settings"))
             api(project(":app:feature:albums"))
             api(project(":app:feature:setup"))
-            api(project(":app:feature:help"))
             api(project(":app:feature:vault"))
             api(project(":app:feature:timeline"))
             api(project(":app:feature:library"))

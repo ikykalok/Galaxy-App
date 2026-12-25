@@ -55,24 +55,15 @@ import com.dot.gallery.feature.classifier.ui.components.CategoryCarouselItem
 import com.dot.gallery.feature.classifier.ui.search.SearchActions
 import com.dot.gallery.feature.classifier.ui.search.SearchContent
 import com.dot.gallery.feature.classifier.ui.search.SearchState
-import com.dot.gallery.feature.help.domain.HelpSearchItem
 import com.dot.gallery.core.presentation.util.Screen
-import com.dot.gallery.feature.help.toScreenRoute
 import com.dot.gallery.feature.search.SearchViewModel
 import com.dot.gallery.feature.viewer.insight.TextSearchHighlight
 import com.dot.gallery.domain.uri.query
-import com.dot.gallery.generated.resources.Res
-import com.dot.gallery.generated.resources.help_search_see_all
-import com.dot.gallery.generated.resources.help_tips_hide
-import com.dot.gallery.generated.resources.help_tips_matches
-import com.dot.gallery.generated.resources.help_tips_show
-import com.dot.gallery.generated.resources.help_tips_section_title
 
 
 /**
  * App shell for `:feature:classifier`'s [SearchContent] — collects the
- * [SearchViewModel] state, wires routes through `Screen`, and supplies the
- * "Help" block (kept app-side: it depends on `:feature:help` types).
+ * [SearchViewModel] state and wires routes through `Screen`.
  */
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
@@ -85,7 +76,6 @@ fun SearchScreen(
     val eventHandler = LocalEventHandler.current
     val searchResults by viewModel.searchResultsState.collectAsStateWithLifecycle()
     val query by viewModel.query.collectAsStateWithLifecycle()
-    val tipResults by viewModel.tipResults.collectAsStateWithLifecycle()
     val selectedImageMedia by viewModel.selectedImageMedia.collectAsStateWithLifecycle()
     val isModelAvailable by viewModel.isModelAvailable.collectAsStateWithLifecycle()
     val searchableMediaIds by viewModel.searchableMediaIds.collectAsStateWithLifecycle()
@@ -177,15 +167,6 @@ fun SearchScreen(
         isScrolling = isScrolling,
         sharedTransitionScope = sharedTransitionScope,
         animatedContentScope = animatedContentScope,
-        tipsContent = if (tipResults.isEmpty()) null else {
-            {
-                HelpTipsSearchSection(
-                    tips = tipResults,
-                    onTipClick = { tip -> tip.route?.let { eventHandler.navigate(it.toScreenRoute()) } },
-                    onSeeAll = { eventHandler.navigate(Screen.HelpScreen()) }
-                )
-            }
-        },
         selectionSheetContent = { allMedia, selectedMediaList ->
             SelectionSheet(
                 modifier = Modifier.align(Alignment.BottomEnd),
@@ -196,125 +177,4 @@ fun SearchScreen(
         lastCellIndex = rememberGridSize(),
         lastMosaicCellIndex = rememberMosaicGridSize(),
     )
-}
-
-/**
- * "Help" for the current query, shown below the media results and only for tips that strongly
- * match it. It starts as a single compact row with the match count, since tips are rarely what
- * a search is for; tapping it
- * expands the top matching tips and a "See all" row that opens the full Help screen. Tapping
- * a tip navigates to its detail (never mutates search state).
- */
-@Composable
-private fun HelpTipsSearchSection(
-    tips: List<HelpSearchItem>,
-    onTipClick: (HelpSearchItem) -> Unit,
-    onSeeAll: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    var expanded by rememberSaveable { mutableStateOf(false) }
-    val chevronRotation by animateFloatAsState(if (expanded) 180f else 0f, label = "helpTipsChevron")
-    val toggleLabel = stringResource(if (expanded) Res.string.help_tips_hide else Res.string.help_tips_show)
-    Column(modifier = modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = Spacing.ScreenHorizontal, vertical = Spacing.Small)
-                .clip(RoundedCornerShape(24.dp))
-                .background(MaterialTheme.colorScheme.surfaceContainer)
-                .clickable(onClickLabel = toggleLabel, role = Role.Button) { expanded = !expanded }
-                .padding(start = 12.dp, end = Spacing.Medium, top = 12.dp, bottom = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(32.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.tertiaryContainer),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.Lightbulb,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
-                    tint = MaterialTheme.colorScheme.onTertiaryContainer,
-                )
-            }
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = stringResource(Res.string.help_tips_section_title),
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                Text(
-                    text = pluralStringResource(Res.plurals.help_tips_matches, tips.size, tips.size),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            Icon(
-                imageVector = Icons.Outlined.ExpandMore,
-                contentDescription = null,
-                modifier = Modifier.rotate(chevronRotation),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        AnimatedVisibility(
-            visible = expanded,
-            enter = expandVertically() + fadeIn(),
-            exit = shrinkVertically() + fadeOut(),
-        ) {
-            HelpTipsList(tips = tips, onTipClick = onTipClick, onSeeAll = onSeeAll)
-        }
-    }
-}
-
-@Composable
-private fun HelpTipsList(
-    tips: List<HelpSearchItem>,
-    onTipClick: (HelpSearchItem) -> Unit,
-    onSeeAll: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    // Slim Preference rows rendered through SettingsItem so the grouping, corners and
-    // typography match the rest of the app's grouped lists.
-    val entities = buildList {
-        tips.take(3).forEach { tip ->
-            add(
-                SettingsEntity.Preference(
-                    icon = tip.icon,
-                    title = tip.title,
-                    summary = tip.subtitle.ifBlank { null },
-                    onClick = { onTipClick(tip) }
-                )
-            )
-        }
-        if (tips.size > 3) {
-            add(
-                SettingsEntity.Preference(
-                    title = stringResource(Res.string.help_search_see_all, tips.size),
-                    onClick = onSeeAll
-                )
-            )
-        }
-    }
-    Column(
-        modifier = modifier.fillMaxWidth()
-    ) {
-        entities.forEachIndexed { index, item ->
-            val position = when {
-                entities.size == 1 -> Position.Alone
-                index == 0 -> Position.Top
-                index == entities.lastIndex -> Position.Bottom
-                else -> Position.Middle
-            }
-            val newItem = item.copy(screenPosition = position)
-            SettingsItem(
-                item = newItem,
-                slimLayout = true,
-                tintIcon = newItem.iconUri == null
-            )
-        }
-    }
 }

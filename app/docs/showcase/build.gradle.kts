@@ -46,7 +46,6 @@ kotlin {
             implementation(project(":app:feature:vault"))
             implementation(project(":app:feature:ignored"))
             implementation(project(":app:feature:picker"))
-            implementation(project(":app:feature:help"))
             implementation(project(":app:feature:exif"))
             implementation(project(":app:feature:viewer"))
             implementation(libs.cmp.runtime)

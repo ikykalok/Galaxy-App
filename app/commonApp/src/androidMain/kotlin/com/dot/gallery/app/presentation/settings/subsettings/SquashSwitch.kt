@@ -20,7 +20,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -49,8 +51,13 @@ fun SquashSwitch(
         label = "squashSwitchFraction",
     )
 
+    var firstComposition by remember { mutableStateOf(true) }
     val stretchAnim = remember { Animatable(0f) }
     LaunchedEffect(checked) {
+        if (firstComposition) {
+            firstComposition = false
+            return@LaunchedEffect
+        }
         stretchAnim.snapTo(1f)
         stretchAnim.animateTo(
             targetValue = 0f,

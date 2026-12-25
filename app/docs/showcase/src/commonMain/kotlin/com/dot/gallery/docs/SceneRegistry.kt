@@ -869,12 +869,10 @@ fun settingsRouteSceneId(route: SettingsRoute): String? = when (route) {
     SettingsRoute.APPEARANCE -> "settings-appearance"
     SettingsRoute.TIMELINE_ALBUMS -> "settings-timeline-albums"
     SettingsRoute.MEDIA_VIEWER -> "settings-media-viewer"
-    SettingsRoute.EDITORS -> "settings-editors"
     SettingsRoute.GESTURES -> "settings-gestures"
     SettingsRoute.GENERAL -> "settings-general"
     SettingsRoute.SECURITY -> "settings-security"
     SettingsRoute.BACKUP -> "settings-backup"
     SettingsRoute.SMART_FEATURES -> "settings-smart-features"
-    SettingsRoute.DEVELOPER -> "settings-developer"
-    SettingsRoute.CLOUD_ACCOUNTS, SettingsRoute.HELP -> null
+    SettingsRoute.CLOUD_ACCOUNTS, SettingsRoute.ABOUT -> null
 }

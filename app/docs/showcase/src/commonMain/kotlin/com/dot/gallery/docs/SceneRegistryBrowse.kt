@@ -8,7 +8,6 @@ package com.dot.gallery.docs
 import com.dot.gallery.docs.scenes.DocsAlbumsScene
 import com.dot.gallery.docs.scenes.DocsCollectionGridScene
 import com.dot.gallery.docs.scenes.DocsFavoritesScene
-import com.dot.gallery.docs.scenes.DocsHelpScene
 import com.dot.gallery.docs.scenes.DocsLibraryScene
 import com.dot.gallery.docs.scenes.DocsNavigationBarScene
 import com.dot.gallery.docs.scenes.DocsSearchScene
@@ -79,11 +78,4 @@ val browseScenes: List<DocsScene> = listOf(
         pathTrace = listOf("Timeline", "Search"),
         states = listOf("suggestions", "results", "empty"),
     ) { state -> DocsSearchScene(state) },
-    DocsScene(
-        id = "help-browser",
-        title = "In-app help",
-        pathTrace = listOf("Settings", "Help"),
-        states = listOf("default", "scrolled"),
-        swipedStates = listOf("scrolled"),
-    ) { DocsHelpScene(it) },
 )

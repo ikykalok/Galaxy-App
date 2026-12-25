@@ -22,11 +22,8 @@ import com.dot.gallery.feature.settings.ui.SettingsRoute
 import com.dot.gallery.feature.settings.ui.SettingsScreenActions
 import com.dot.gallery.feature.settings.ui.SettingsScreenContent
 import com.dot.gallery.feature.settings.ui.SettingsScreenState
-import com.dot.gallery.feature.help.ui.SupportSheet
 import com.dot.gallery.core.presentation.util.Screen
-import kotlinx.coroutines.launch
 import com.dot.gallery.cloud.core.hasAnyRemoteProvider
-import com.dot.gallery.core.ui.util.rememberAppBottomSheetState
 import com.dot.gallery.generated.resources.Res
 import com.dot.gallery.generated.resources.dev_unlocked
 import com.dot.gallery.app.presentation.setup.launcherIconFor
@@ -45,10 +42,6 @@ fun SettingsScreen() {
     var developerMode by Settings.Misc.rememberDeveloperMode()
     val context = LocalContext.current
     val unlockedMessage = stringResource(Res.string.dev_unlocked)
-
-    val supportState = rememberAppBottomSheetState()
-    val scope = rememberCoroutineScope()
-    SupportSheet(state = supportState)
 
     val eventHandler = LocalEventHandler.current
     val hasCloudProviders = remember { ProviderType.hasAnyRemoteProvider() }
@@ -79,14 +72,13 @@ fun SettingsScreen() {
                         SettingsRoute.BACKUP -> Screen.SettingsBackupScreen()
                         SettingsRoute.CLOUD_ACCOUNTS -> Screen.CloudAccountsScreen()
                         SettingsRoute.SMART_FEATURES -> Screen.SettingsSmartFeaturesScreen()
-                        SettingsRoute.HELP -> Screen.HelpScreen()
                         SettingsRoute.ABOUT -> Screen.AboutScreen()
                     }
                 )
             },
             onDismissBanner = { bannerDismissed = true },
             onRestoreBanner = { bannerDismissed = false },
-            onShowSupport = { scope.launch { supportState.show() } },
+            onShowSupport = {},
             onSearch = { eventHandler.navigate(Screen.SettingsSearchScreen()) },
             onDeveloperUnlocked = {
                 developerMode = true

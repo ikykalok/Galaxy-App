@@ -550,56 +550,133 @@ fun ColorPaletteContent(
         }
     }
 
-    val previewCard: @Composable (Dp) -> Unit = { phoneWidth ->
-        ThemePreviewCard(phoneWidth = phoneWidth)
+    val themeSection: @Composable ColumnScope.() -> Unit = {
+        if (onOpenAppIcon != null || onOpenAppFont != null || onOpenThemeAndColours != null) {
+            Column(
+                modifier = Modifier
+                    .settingsContentWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text(
+                    text = "THEME",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 8.dp, top = 4.dp, bottom = 8.dp)
+                )
+                if (onOpenAppIcon != null) {
+                    androidx.compose.material3.Surface(
+                        onClick = onOpenAppIcon,
+                        shape = RoundedCornerShape(
+                            topStart = 20.dp, topEnd = 20.dp, bottomStart = 4.dp, bottomEnd = 4.dp
+                        ),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Apps,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(24.dp)
+                            )
+                            Spacer(modifier = Modifier.width(16.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "App Icon",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = "Choose your launcher icon ($currentAppIconName)",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
+                if (onOpenAppFont != null) {
+                    androidx.compose.material3.Surface(
+                        onClick = onOpenAppFont,
+                        shape = RoundedCornerShape(4.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 16.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "a\u0431",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Spacer(modifier = Modifier.width(18.dp))
+                            Text(
+                                text = "App Font",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Text(
+                                text = currentAppFontName,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+                if (onOpenThemeAndColours != null) {
+                    androidx.compose.material3.Surface(
+                        onClick = onOpenThemeAndColours,
+                        shape = RoundedCornerShape(
+                            topStart = 4.dp, topEnd = 4.dp, bottomStart = 20.dp, bottomEnd = 20.dp
+                        ),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Palette,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(24.dp)
+                            )
+                            Spacer(modifier = Modifier.width(16.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Theme",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = "Customize your app theme",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 
     val controls: @Composable ColumnScope.() -> Unit = {
-        SettingsItem(item = SettingsEntity.Header(title = stringResource(Res.string.appearance_theme_header)))
-        Column(
-            modifier = Modifier
-                .settingsContentWidth()
-                .clip(RoundedCornerShape(24.dp))
-                .background(MaterialTheme.colorScheme.surfaceContainer)
-                .padding(vertical = 16.dp),
-        ) {
-            ThemeModePicker(
-                selected = themeMode,
-                amoled = amoledModeValue,
-                themeColorSeed = themeColorSeed,
-                initialFocusRequester = initialFocusRequester,
-                onSelect = onThemeModeSelected,
-            )
-        }
-        Spacer(Modifier.height(8.dp))
-        SettingsItem(item = amoledModePref)
-
-        SettingsItem(item = SettingsEntity.Header(title = stringResource(Res.string.appearance_colors_header)))
-        Column(
-            modifier = Modifier
-                .settingsContentWidth()
-                .clip(RoundedCornerShape(24.dp))
-                .background(MaterialTheme.colorScheme.surfaceContainer)
-                .padding(vertical = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                GalleryFilterChip(
-                    label = stringResource(Res.string.color_palette_wallpaper_colors),
-                    selected = selectedTab == 0,
-                    onClick = { selectedTab = 0 },
-                )
-                GalleryFilterChip(
-                    label = stringResource(Res.string.color_palette_other_colors),
-                    selected = selectedTab == 1,
-                    onClick = { selectedTab = 1 },
-                )
-            }
-            swatchesContent()
-        }
+        themeSection()
 
         SettingsItem(item = effectsHeader)
         SettingsItem(item = allowBlurPref)
@@ -610,9 +687,6 @@ fun ColorPaletteContent(
         SettingsItem(item = oldNavbarPref)
         SettingsItem(item = autoHideNavBarPref)
         SettingsItem(item = dualPanePref)
-
-        SettingsItem(item = fontHeader)
-        SettingsItem(item = useSystemFontPref)
 
         if (state.mapsEnabled) {
             SettingsItem(item = SettingsEntity.Header(title = stringResource(Res.string.map_appearance_header)))
@@ -631,176 +705,17 @@ fun ColorPaletteContent(
             )
         }
     ) { padding ->
-        val containerSize = LocalWindowInfo.current.containerSize
-        val isLandscape = containerSize.width > containerSize.height
-
-        if (isLandscape) {
-            Row(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(padding)
-                    .padding(horizontal = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .verticalScroll(rememberScrollState())
-                        .padding(top = 8.dp, bottom = 16.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
-                ) {
-                    previewCard(104.dp)
-                }
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .hazeSource(LocalHazeState.current)
-                        .settingsFocusGroup()
-                        .verticalScroll(contentScrollState),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    content = controls,
-                )
-            }
-        } else {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .hazeSource(LocalHazeState.current)
-                    .settingsFocusGroup()
-                    .verticalScroll(contentScrollState)
-                    .padding(padding)
-                    .padding(top = 8.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                previewCard(156.dp)
-                if (onOpenAppIcon != null || onOpenAppFont != null || onOpenThemeAndColours != null) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 8.dp),
-                        verticalArrangement = Arrangement.spacedBy(2.dp)
-                    ) {
-                        Text(
-                            text = "THEME",
-                            style = androidx.compose.material3.MaterialTheme.typography.labelLarge,
-                            color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(start = 8.dp, top = 4.dp, bottom = 8.dp)
-                        )
-                        if (onOpenAppIcon != null) {
-                            androidx.compose.material3.Surface(
-                                onClick = onOpenAppIcon,
-                                shape = androidx.compose.foundation.shape.RoundedCornerShape(
-                                    topStart = 20.dp, topEnd = 20.dp, bottomStart = 4.dp, bottomEnd = 4.dp
-                                ),
-                                color = androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainerLow,
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 16.dp, vertical = 14.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    androidx.compose.material3.Icon(
-                                        imageVector = Icons.Outlined.Apps,
-                                        contentDescription = null,
-                                        tint = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(24.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(16.dp))
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = "App Icon",
-                                            style = androidx.compose.material3.MaterialTheme.typography.titleMedium,
-                                            color = androidx.compose.material3.MaterialTheme.colorScheme.onSurface
-                                        )
-                                        Text(
-                                            text = "Choose your launcher icon ($currentAppIconName)",
-                                            style = androidx.compose.material3.MaterialTheme.typography.bodyMedium,
-                                            color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                        if (onOpenAppFont != null) {
-                            androidx.compose.material3.Surface(
-                                onClick = onOpenAppFont,
-                                shape = androidx.compose.foundation.shape.RoundedCornerShape(4.dp),
-                                color = androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainerLow,
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 16.dp, vertical = 16.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        text = "a\u0431",
-                                        style = androidx.compose.material3.MaterialTheme.typography.titleMedium,
-                                        color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                    Spacer(modifier = Modifier.width(18.dp))
-                                    Text(
-                                        text = "App Font",
-                                        style = androidx.compose.material3.MaterialTheme.typography.titleMedium,
-                                        color = androidx.compose.material3.MaterialTheme.colorScheme.onSurface,
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                    Text(
-                                        text = currentAppFontName,
-                                        style = androidx.compose.material3.MaterialTheme.typography.bodyMedium,
-                                        color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            }
-                        }
-                        if (onOpenThemeAndColours != null) {
-                            androidx.compose.material3.Surface(
-                                onClick = onOpenThemeAndColours,
-                                shape = androidx.compose.foundation.shape.RoundedCornerShape(
-                                    topStart = 4.dp, topEnd = 4.dp, bottomStart = 20.dp, bottomEnd = 20.dp
-                                ),
-                                color = androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainerLow,
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 16.dp, vertical = 14.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    androidx.compose.material3.Icon(
-                                        imageVector = Icons.Outlined.Palette,
-                                        contentDescription = null,
-                                        tint = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(24.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(16.dp))
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = "Theme",
-                                            style = androidx.compose.material3.MaterialTheme.typography.titleMedium,
-                                            color = androidx.compose.material3.MaterialTheme.colorScheme.onSurface
-                                        )
-                                        Text(
-                                            text = "Customize your app theme",
-                                            style = androidx.compose.material3.MaterialTheme.typography.bodyMedium,
-                                            color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-                controls()
-            }
-        }
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .hazeSource(LocalHazeState.current)
+                .settingsFocusGroup()
+                .verticalScroll(contentScrollState)
+                .padding(padding)
+                .padding(top = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            content = controls,
+        )
     }
 
     if (state.showManualCartoKey && showCartoKeyDialog) {

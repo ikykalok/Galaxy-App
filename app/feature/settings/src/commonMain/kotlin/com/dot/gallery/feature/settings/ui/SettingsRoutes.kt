@@ -16,6 +16,5 @@ enum class SettingsRoute {
     BACKUP,
     CLOUD_ACCOUNTS,
     SMART_FEATURES,
-    HELP,
     ABOUT,
 }

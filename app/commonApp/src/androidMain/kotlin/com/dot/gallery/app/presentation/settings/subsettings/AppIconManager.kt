@@ -9,6 +9,7 @@ import androidx.appcompat.content.res.AppCompatResources
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.graphics.drawable.toBitmap
+import java.util.concurrent.ConcurrentHashMap
 
 data class AppIconOption(
     val id: String,
@@ -464,21 +465,29 @@ object AppIconManager {
         return if (resId != 0) AppCompatResources.getDrawable(context, resId) else null
     }
 
+    private val previewCache = ConcurrentHashMap<String, ImageBitmap>()
+
+    fun getCachedPreviewBitmap(iconId: String): ImageBitmap? = previewCache[iconId]
+
     fun loadPreviewBitmap(context: Context, option: AppIconOption, sizePx: Int = 192): ImageBitmap? {
+        previewCache[option.id]?.let { return it }
         val resId = context.resources.getIdentifier(
             option.previewResName,
             option.previewResType,
             context.packageName
         )
         if (resId == 0) return null
-        if (option.previewResType == "drawable") {
-            BitmapFactory.decodeResource(context.resources, resId)?.let {
-                return it.asImageBitmap()
-            }
+        val bitmap = if (option.previewResType == "drawable") {
+            BitmapFactory.decodeResource(context.resources, resId)?.asImageBitmap()
+        } else {
+            AppCompatResources.getDrawable(context, resId)
+                ?.toBitmap(width = sizePx, height = sizePx)
+                ?.asImageBitmap()
         }
-        return AppCompatResources.getDrawable(context, resId)
-            ?.toBitmap(width = sizePx, height = sizePx)
-            ?.asImageBitmap()
+        if (bitmap != null) {
+            previewCache[option.id] = bitmap
+        }
+        return bitmap
     }
 
     fun getSelectedIconId(context: Context): String {

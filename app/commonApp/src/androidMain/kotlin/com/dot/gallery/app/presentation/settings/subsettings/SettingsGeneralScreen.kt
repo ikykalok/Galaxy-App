@@ -12,7 +12,7 @@ import com.dot.gallery.core.util.SdkCompat
 import com.dot.gallery.feature.settings.ui.SettingsGeneralActions
 import com.dot.gallery.feature.settings.ui.SettingsGeneralContent
 import com.dot.gallery.feature.settings.ui.SettingsGeneralState
-import com.dot.gallery.feature.help.domain.SettingsSearchRegistry
+import com.dot.gallery.feature.settings.search.SettingsSearchRegistry
 import com.dot.gallery.core.presentation.util.Screen
 
 /**

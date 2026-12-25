@@ -15,7 +15,7 @@ import com.dot.gallery.core.ml.ModelGroup
 import com.dot.gallery.core.ml.ModelStatus
 import com.dot.gallery.core.presentation.util.Screen
 import com.dot.gallery.app.presentation.mediaview.TapNavigationPreview
-import com.dot.gallery.feature.help.domain.SettingsSearchRegistry
+import com.dot.gallery.feature.settings.search.SettingsSearchRegistry
 import com.dot.gallery.feature.settings.subsettings.SmartFeaturesViewModel
 import com.dot.gallery.feature.settings.ui.GesturesPreviews
 import com.dot.gallery.feature.settings.ui.SettingsGesturesActions

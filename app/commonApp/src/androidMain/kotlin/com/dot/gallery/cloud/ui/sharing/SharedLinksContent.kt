@@ -104,7 +104,6 @@ import java.util.Date
 import java.util.Locale
 import com.dot.gallery.core.presentation.components.shape
 import com.dot.gallery.feature.editor.adjustments.Crop
-import com.dot.gallery.feature.help.domain.displayTitle
 import com.dot.gallery.core.presentation.util.add
 import com.dot.gallery.cloud.image.CloudMediaFetcher
 import com.dot.gallery.generated.resources.Res

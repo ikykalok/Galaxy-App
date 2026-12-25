@@ -68,7 +68,7 @@ import com.dot.gallery.feature.settings.ui.MediaViewerPreviews
 import com.dot.gallery.feature.settings.ui.SettingsMediaViewerActions
 import com.dot.gallery.feature.settings.ui.SettingsMediaViewerContent
 import com.dot.gallery.feature.settings.ui.SettingsMediaViewerState
-import com.dot.gallery.feature.help.domain.SettingsSearchRegistry
+import com.dot.gallery.feature.settings.search.SettingsSearchRegistry
 import com.dot.gallery.app.presentation.mediaview.discoverVisualSearchTargets
 import com.dot.gallery.core.presentation.util.LocalHazeState
 import com.dot.gallery.core.presentation.util.Screen

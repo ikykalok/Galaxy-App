@@ -10,7 +10,6 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Backup
 import androidx.compose.material.icons.outlined.BugReport
@@ -45,8 +44,6 @@ import com.dot.gallery.feature.settings.generated.resources.ai_category
 import com.dot.gallery.feature.settings.generated.resources.ai_category_summary
 import com.dot.gallery.feature.settings.generated.resources.dev_menu_summary
 import com.dot.gallery.feature.settings.generated.resources.dev_menu_title
-import com.dot.gallery.feature.settings.generated.resources.help_summary
-import com.dot.gallery.feature.settings.generated.resources.help_title
 import com.dot.gallery.feature.settings.generated.resources.settings_appearance
 import com.dot.gallery.feature.settings.generated.resources.settings_appearance_summary
 import com.dot.gallery.feature.settings.generated.resources.settings_backup
@@ -148,23 +145,16 @@ fun SettingsScreenContent(
             onClick = { actions.onNavigate(SettingsRoute.SMART_FEATURES) },
             screenPosition = Position.Alone
         )
-        val helpPref = rememberPreference(
-            icon = Icons.AutoMirrored.Outlined.HelpOutline,
-            title = stringResource(Res.string.help_title),
-            summary = stringResource(Res.string.help_summary),
-            onClick = { actions.onNavigate(SettingsRoute.HELP) },
-            screenPosition = Position.Top
-        )
         val aboutPref = rememberPreference(
             icon = Icons.Outlined.Info,
             title = "About",
             summary = "Version, developer and support",
             onClick = { actions.onNavigate(SettingsRoute.ABOUT) },
-            screenPosition = Position.Bottom
+            screenPosition = Position.Alone
         )
         return remember(
             appearancePref, timelineAlbumsPref, mediaViewerPref, gesturesPref,
-            securityPref, generalPref, backupPref, cloudPref, smartPref, helpPref,
+            securityPref, generalPref, backupPref, cloudPref, smartPref,
             aboutPref,
         ) {
             mutableStateListOf<SettingsEntity>(
@@ -173,7 +163,7 @@ fun SettingsScreenContent(
                 securityPref, generalPref, backupPref,
             ).apply {
                 if (cloudPref != null) add(cloudPref)
-                addAll(listOf(smartPref, helpPref, aboutPref))
+                addAll(listOf(smartPref, aboutPref))
             }
         }
     }

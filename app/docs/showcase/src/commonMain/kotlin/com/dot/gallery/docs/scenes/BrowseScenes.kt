@@ -55,9 +55,6 @@ import com.dot.gallery.feature.classifier.ui.search.SearchActions
 import com.dot.gallery.feature.classifier.ui.search.SearchContent
 import com.dot.gallery.feature.classifier.ui.search.SearchResultsState
 import com.dot.gallery.feature.classifier.ui.search.SearchState
-import com.dot.gallery.feature.help.ui.HelpActions
-import com.dot.gallery.feature.help.ui.HelpContent
-import com.dot.gallery.feature.help.ui.HelpState
 import com.dot.gallery.feature.library.ui.FavoriteContent
 import com.dot.gallery.feature.timeline.TimelineFilterSheet
 import com.dot.gallery.docs.DocsGalleryData
@@ -332,14 +329,6 @@ fun DocsSearchScene(state: String?) {
             },
         )
     }
-}
-
-@Composable
-fun DocsHelpScene(state: String?) {
-    HelpContent(
-        state = HelpState(),
-        actions = HelpActions(),
-    )
 }
 
 @Composable

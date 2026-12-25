@@ -24,7 +24,7 @@ import com.dot.gallery.feature.settings.ui.SettingsTimelineAlbumsActions
 import com.dot.gallery.feature.settings.ui.SettingsTimelineAlbumsContent
 import com.dot.gallery.feature.settings.ui.SettingsTimelineAlbumsState
 import com.dot.gallery.feature.albums.AlbumsViewModel
-import com.dot.gallery.feature.help.domain.SettingsSearchRegistry
+import com.dot.gallery.feature.settings.search.SettingsSearchRegistry
 import com.dot.gallery.core.presentation.util.Screen
 import com.dot.gallery.injection.injectViewModel
 

@@ -48,7 +48,7 @@ import com.dot.gallery.core.workers.installOcrPack
 import com.dot.gallery.data.entity.SmartScanFeature
 import com.dot.gallery.domain.settings.OCR_MODE_ON_REQUEST
 import com.dot.gallery.domain.settings.SettingsKeys
-import com.dot.gallery.feature.help.domain.SettingsSearchRegistry
+import com.dot.gallery.feature.settings.search.SettingsSearchRegistry
 import com.dot.gallery.feature.settings.ui.OcrPackRow
 import com.dot.gallery.feature.settings.ui.OcrPackStatus
 import com.dot.gallery.feature.settings.ui.OcrPacksActions

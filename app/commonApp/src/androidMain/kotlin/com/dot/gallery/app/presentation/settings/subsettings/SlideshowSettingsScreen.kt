@@ -7,7 +7,7 @@ package com.dot.gallery.app.presentation.settings.subsettings
 
 import androidx.compose.runtime.Composable
 import com.dot.gallery.feature.settings.ui.SlideshowSettingsContent
-import com.dot.gallery.feature.help.domain.SettingsSearchRegistry
+import com.dot.gallery.feature.settings.search.SettingsSearchRegistry
 import com.dot.gallery.core.presentation.util.Screen
 
 @Composable

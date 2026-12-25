@@ -1,6 +1,8 @@
 package com.dot.gallery.app.presentation.settings.subsettings
 
+import android.os.Build
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -15,16 +17,21 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.rounded.BrightnessAuto
 import androidx.compose.material.icons.rounded.Contrast
@@ -33,6 +40,7 @@ import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Tonality
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -44,6 +52,8 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -57,15 +67,19 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.dot.gallery.core.ui.settings.rememberPreference
 import com.dot.gallery.domain.settings.SettingsKeys
+import com.dot.gallery.feature.settings.ui.ColorPaletteOption
+import com.dot.gallery.feature.settings.ui.presetPalettes
 import com.dot.gallery.ui.theme.AppThemeMode
 import com.dot.gallery.ui.theme.DotGothicFontFamily
 import com.dot.gallery.ui.theme.LocalInkTransitionController
@@ -74,7 +88,12 @@ import com.dot.gallery.ui.theme.NothingDarkTokens
 import com.dot.gallery.ui.theme.NothingLightTokens
 import com.dot.gallery.ui.theme.NothingRed
 import com.dot.gallery.ui.theme.SpecialEliteFontFamily
+import com.dot.gallery.ui.theme.THEME_SEED_NEUTRAL
+import com.dot.gallery.ui.theme.THEME_SEED_SYSTEM
+import com.dot.gallery.ui.theme.colorSchemeFromSeed
+import com.dot.gallery.ui.theme.isDarkTheme
 import com.dot.gallery.ui.theme.isNothingTheme
+import com.dot.gallery.ui.theme.neutralColorScheme
 import com.dot.gallery.ui.theme.nothing
 import kotlin.math.roundToInt
 
@@ -88,9 +107,12 @@ fun ThemeAndColoursScreen(
     var darkMode by rememberPreference(SettingsKeys.darkMode)
     var amoledMode by rememberPreference(SettingsKeys.amoledMode)
     var dynamicColor by rememberPreference(SettingsKeys.dynamicColor)
+    var themeColorSeed by rememberPreference(SettingsKeys.themeColorSeed)
     var inkTransitionEnabled by rememberPreference(SettingsKeys.inkTransitionEnabled)
     var inkDurationMs by rememberPreference(SettingsKeys.inkTransitionDurationMs)
 
+    val context = LocalContext.current
+    val isDark = isDarkTheme()
     val currentMode = AppThemeMode.fromValue(themeModeValue)
     val isNothing = MaterialTheme.isNothingTheme
     val tokens = MaterialTheme.nothing
@@ -99,6 +121,26 @@ fun ThemeAndColoursScreen(
         currentMode == AppThemeMode.NOTYPE ||
         currentMode == AppThemeMode.MONOCHROME ||
         currentMode == AppThemeMode.MONOCHROME_OLED
+
+    val wallpaperPalettes = remember(isDark) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val scheme = if (isDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+            listOf(scheme.primary, scheme.secondary, scheme.tertiary).mapIndexed { idx, color ->
+                val argb = color.toArgb()
+                ColorPaletteOption(
+                    name = when (idx) {
+                        0 -> "Wallpaper Primary"
+                        1 -> "Wallpaper Secondary"
+                        else -> "Wallpaper Tertiary"
+                    },
+                    seedArgb = argb,
+                    hexKey = String.format("%08X", argb),
+                )
+            }.distinctBy { it.hexKey }
+        } else {
+            emptyList()
+        }
+    }
 
     fun applyMode(mode: AppThemeMode) {
         themeModeValue = mode.value
@@ -276,12 +318,18 @@ fun ThemeAndColoursScreen(
                         )
                     }
 
-                    // Very last card: NoType Editorial theme
-                    NoTypeThemeModeCard(
+                    // Very last card: NoType Editorial theme (exact 1-column card size)
+                    Row(
                         modifier = Modifier.fillMaxWidth(),
-                        isSelected = currentMode == AppThemeMode.NOTYPE,
-                        onTap = { pos -> selectModeWithInk(AppThemeMode.NOTYPE, pos) },
-                    )
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    ) {
+                        NoTypeThemeModeCard(
+                            modifier = Modifier.weight(1f),
+                            isSelected = currentMode == AppThemeMode.NOTYPE,
+                            onTap = { pos -> selectModeWithInk(AppThemeMode.NOTYPE, pos) },
+                        )
+                        Spacer(modifier = Modifier.weight(1f))
+                    }
                 }
             }
 
@@ -311,61 +359,128 @@ fun ThemeAndColoursScreen(
                     ),
                     elevation = CardDefaults.cardElevation(0.dp),
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable(enabled = !isDynamicLocked) { dynamicColor = !dynamicColor }
-                            .padding(horizontal = 20.dp, vertical = 18.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(16.dp),
-                            modifier = Modifier.weight(1f),
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(40.dp)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(MaterialTheme.colorScheme.primaryContainer),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.Palette,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                    modifier = Modifier.size(22.dp),
-                                )
+                    val toggleDynamic: (Boolean) -> Unit = { enabled ->
+                        if (!isDynamicLocked) {
+                            dynamicColor = enabled
+                            if (enabled) {
+                                themeColorSeed = THEME_SEED_SYSTEM
                             }
-                            Column {
-                                Text(
-                                    text = "Dynamic",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Medium,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                )
-                                if (isDynamicLocked) {
+                        }
+                    }
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable(enabled = !isDynamicLocked) { toggleDynamic(!dynamicColor) }
+                                .padding(horizontal = 20.dp, vertical = 18.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(40.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(MaterialTheme.colorScheme.primaryContainer),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Palette,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        modifier = Modifier.size(22.dp),
+                                    )
+                                }
+                                Column {
                                     Text(
-                                        text = "Locked for ${
-                                            when (currentMode) {
-                                                AppThemeMode.NOTYPE -> "NoType"
-                                                AppThemeMode.NOTHING -> "NOTHING"
-                                                AppThemeMode.NOTHING_LIGHT -> "NOTHING LIGHT"
-                                                else -> "Monochrome"
-                                            }
-                                        }",
+                                        text = "Dynamic",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Medium,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                    Text(
+                                        text = if (isDynamicLocked) {
+                                            "Locked for ${
+                                                when (currentMode) {
+                                                    AppThemeMode.NOTYPE -> "NoType"
+                                                    AppThemeMode.NOTHING -> "NOTHING"
+                                                    AppThemeMode.NOTHING_LIGHT -> "NOTHING LIGHT"
+                                                    else -> "Monochrome"
+                                                }
+                                            }"
+                                        } else if (dynamicColor) {
+                                            "Extract colors from your wallpaper"
+                                        } else {
+                                            "Choose a curated accent palette below"
+                                        },
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                 }
                             }
+                            Switch(
+                                checked = dynamicColor && !isDynamicLocked,
+                                enabled = !isDynamicLocked,
+                                onCheckedChange = toggleDynamic,
+                            )
                         }
-                        Switch(
-                            checked = dynamicColor && !isDynamicLocked,
-                            enabled = !isDynamicLocked,
-                            onCheckedChange = { if (!isDynamicLocked) dynamicColor = it },
-                        )
+
+                        if (!isDynamicLocked) {
+                            HorizontalDivider(
+                                modifier = Modifier.padding(horizontal = 20.dp),
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f),
+                            )
+                            LazyRow(
+                                contentPadding = PaddingValues(horizontal = 18.dp, vertical = 14.dp),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                item(key = "seed_default") {
+                                    PaletteDefaultCircle(
+                                        isSelected = themeColorSeed == THEME_SEED_SYSTEM,
+                                        onClick = { themeColorSeed = THEME_SEED_SYSTEM },
+                                    )
+                                }
+                                if (dynamicColor) {
+                                    items(wallpaperPalettes, key = { it.hexKey }) { palette ->
+                                        val scheme = remember(palette.seedArgb, isDark, amoledMode) {
+                                            colorSchemeFromSeed(palette.seedArgb, isDark, amoledMode)
+                                        }
+                                        PaletteSwatchCircle(
+                                            scheme = scheme,
+                                            isSelected = themeColorSeed == palette.hexKey,
+                                            onClick = { themeColorSeed = palette.hexKey },
+                                        )
+                                    }
+                                }
+                                item(key = "seed_neutral") {
+                                    val neutralScheme = remember(isDark, amoledMode) {
+                                        neutralColorScheme(isDark, amoledMode)
+                                    }
+                                    PaletteSwatchCircle(
+                                        scheme = neutralScheme,
+                                        isSelected = themeColorSeed == THEME_SEED_NEUTRAL,
+                                        onClick = { themeColorSeed = THEME_SEED_NEUTRAL },
+                                    )
+                                }
+                                if (!dynamicColor) {
+                                    items(presetPalettes, key = { it.hexKey }) { palette ->
+                                        val scheme = remember(palette.seedArgb, isDark, amoledMode) {
+                                            colorSchemeFromSeed(palette.seedArgb, isDark, amoledMode)
+                                        }
+                                        PaletteSwatchCircle(
+                                            scheme = scheme,
+                                            isSelected = themeColorSeed == palette.hexKey,
+                                            onClick = { themeColorSeed = palette.hexKey },
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -483,6 +598,86 @@ fun ThemeAndColoursScreen(
 }
 
 @Composable
+private fun PaletteDefaultCircle(
+    isSelected: Boolean,
+    onClick: () -> Unit,
+) {
+    val ringWidth by animateDpAsState(if (isSelected) 3.dp else 0.dp, label = "defRingW")
+    val ringColor by animateColorAsState(
+        if (isSelected) MaterialTheme.colorScheme.primary else Color.Transparent,
+        label = "defRingC",
+    )
+    Box(
+        modifier = Modifier
+            .size(52.dp)
+            .clip(CircleShape)
+            .border(ringWidth, ringColor, CircleShape)
+            .padding(4.dp)
+            .clip(CircleShape)
+            .background(MaterialTheme.colorScheme.primaryContainer)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = if (isSelected) Icons.Outlined.Check else Icons.Outlined.Palette,
+            contentDescription = "Default",
+            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+            modifier = Modifier.size(22.dp),
+        )
+    }
+}
+
+@Composable
+private fun PaletteSwatchCircle(
+    scheme: ColorScheme,
+    isSelected: Boolean,
+    onClick: () -> Unit,
+) {
+    val ringWidth by animateDpAsState(if (isSelected) 3.dp else 0.dp, label = "swatchRingW")
+    val ringColor by animateColorAsState(
+        if (isSelected) MaterialTheme.colorScheme.primary else Color.Transparent,
+        label = "swatchRingC",
+    )
+    val inset by animateDpAsState(if (isSelected) 6.dp else 3.dp, label = "swatchInset")
+    Box(
+        modifier = Modifier
+            .size(52.dp)
+            .clip(CircleShape)
+            .border(ringWidth, ringColor, CircleShape)
+            .clickable(onClick = onClick)
+            .padding(inset),
+    ) {
+        Column(modifier = Modifier.fillMaxSize().clip(CircleShape)) {
+            Row(modifier = Modifier.weight(1f)) {
+                Box(Modifier.weight(1f).fillMaxHeight().background(scheme.primary))
+                Box(Modifier.weight(1f).fillMaxHeight().background(scheme.secondary))
+            }
+            Row(modifier = Modifier.weight(1f)) {
+                Box(Modifier.weight(1f).fillMaxHeight().background(scheme.tertiary))
+                Box(Modifier.weight(1f).fillMaxHeight().background(scheme.primaryContainer))
+            }
+        }
+        if (isSelected) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .size(20.dp)
+                    .clip(CircleShape)
+                    .background(scheme.primary),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Check,
+                    contentDescription = null,
+                    tint = scheme.onPrimary,
+                    modifier = Modifier.size(14.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun NoTypeThemeModeCard(
     modifier: Modifier = Modifier,
     isSelected: Boolean,
@@ -490,7 +685,7 @@ private fun NoTypeThemeModeCard(
 ) {
     var rootPos by remember { mutableStateOf(Offset.Zero) }
     val scale by animateFloatAsState(
-        targetValue = if (isSelected) 1.015f else 1f,
+        targetValue = if (isSelected) 1.02f else 1f,
         animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
         label = "noTypeCardScale",
     )
@@ -505,7 +700,7 @@ private fun NoTypeThemeModeCard(
             .clip(RoundedCornerShape(22.dp))
             .background(NoTypeTokens.Paper)
             .border(
-                width = if (isSelected) 2.5.dp else 1.dp,
+                width = if (isSelected) 2.dp else 1.dp,
                 color = if (isSelected) NoTypeTokens.FjordGreen else NoTypeTokens.Line,
                 shape = RoundedCornerShape(22.dp),
             )
@@ -514,26 +709,13 @@ private fun NoTypeThemeModeCard(
                     onTap(rootPos + localOffset)
                 }
             }
-            .padding(vertical = 20.dp, horizontal = 20.dp),
+            .padding(vertical = 22.dp, horizontal = 12.dp),
+        contentAlignment = Alignment.Center,
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(
-                    text = "NoType",
-                    fontFamily = SpecialEliteFontFamily,
-                    fontSize = 22.sp,
-                    color = NoTypeTokens.Ink,
-                )
-                Text(
-                    text = "Warm cream paper & fjord green ink",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = NoTypeTokens.SoftInk,
-                )
-            }
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -550,6 +732,12 @@ private fun NoTypeThemeModeCard(
                     color = Color.White,
                 )
             }
+            Text(
+                text = "NoType",
+                fontFamily = SpecialEliteFontFamily,
+                fontSize = 15.sp,
+                color = NoTypeTokens.Ink,
+            )
         }
     }
 }
