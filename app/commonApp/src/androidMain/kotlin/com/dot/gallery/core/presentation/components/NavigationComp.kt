@@ -108,7 +108,6 @@ import com.dot.gallery.app.presentation.settings.subsettings.AppIconScreen
 import com.dot.gallery.app.presentation.settings.subsettings.ColorPaletteScreen
 import com.dot.gallery.app.presentation.settings.subsettings.ThemeAndColoursScreen
 import com.dot.gallery.app.presentation.settings.subsettings.SettingsGeneralScreen
-import com.dot.gallery.app.presentation.settings.subsettings.SettingsEditorsScreen
 import com.dot.gallery.app.presentation.settings.subsettings.SettingsGesturesScreen
 import com.dot.gallery.app.presentation.settings.subsettings.SettingsMediaViewerScreen
 import com.dot.gallery.feature.settings.ui.SettingsSelectionActionsContent
@@ -1437,9 +1436,6 @@ fun NavigationComp(
             }
             composable(Screen.SettingsMediaViewerScreen()) {
                 SettingsMediaViewerScreen()
-            }
-            composable(Screen.SettingsEditorsScreen()) {
-                SettingsEditorsScreen()
             }
             composable(Screen.SettingsGesturesScreen()) {
                 SettingsGesturesScreen()

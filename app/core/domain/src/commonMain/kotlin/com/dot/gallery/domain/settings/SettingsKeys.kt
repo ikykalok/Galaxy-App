@@ -33,6 +33,8 @@ object SettingsKeys {
     val customFontPath = PrefKey.string("custom_font_path", default = "")
     val themeMode = PrefKey.string("theme_mode", default = "light")
     val dynamicColor = PrefKey.bool("dynamic_color", default = true)
+    val inkTransitionEnabled = PrefKey.bool("ink_transition_enabled", default = true)
+    val inkTransitionDurationMs = PrefKey.int("ink_transition_duration_ms", default = 1500)
 
     // Appearance / visual effects
     val allowBlur = PrefKey.bool("allow_blur", default = true)

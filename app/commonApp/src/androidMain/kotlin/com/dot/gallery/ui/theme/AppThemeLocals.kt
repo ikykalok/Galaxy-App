@@ -36,6 +36,8 @@ fun AppThemeLocals(
     val customFontPath by rememberPreference(SettingsKeys.customFontPath)
     val themeMode by rememberPreference(SettingsKeys.themeMode)
     val dynamicColor by rememberPreference(SettingsKeys.dynamicColor)
+    val inkTransitionEnabled by rememberPreference(SettingsKeys.inkTransitionEnabled)
+    val inkTransitionDurationMs by rememberPreference(SettingsKeys.inkTransitionDurationMs)
     CompositionLocalProvider(
         LocalThemePreferences provides ThemePreferences(
             forceTheme = forceTheme,
@@ -47,6 +49,8 @@ fun AppThemeLocals(
             customFontPath = customFontPath,
             themeMode = themeMode,
             dynamicColor = dynamicColor,
+            inkTransitionEnabled = inkTransitionEnabled,
+            inkTransitionDurationMs = inkTransitionDurationMs,
         ),
         LocalAppBuildInfo provides AppBuildInfo(
             versionName = BuildConfig.VERSION_NAME,

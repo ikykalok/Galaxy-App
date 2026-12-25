@@ -6,12 +6,16 @@
 package com.dot.gallery.feature.settings.ui
 
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.HighQuality
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Keyboard
 import androidx.compose.material.icons.outlined.PhonelinkErase
 import androidx.compose.material.icons.outlined.RestoreFromTrash
+import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.TaskAlt
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.Vibration
+import kotlin.math.roundToInt
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.runtime.Composable
@@ -38,6 +42,8 @@ import com.dot.gallery.domain.settings.DELETE_SCOPE_BOTH
 import com.dot.gallery.domain.settings.DELETE_SCOPE_CLOUD
 import com.dot.gallery.domain.settings.DELETE_SCOPE_DEVICE
 import com.dot.gallery.domain.settings.LAUNCH_ROUTE_AUTO
+import com.dot.gallery.domain.settings.REENCODE_MODE_AUTO
+import com.dot.gallery.domain.settings.REENCODE_MODE_MANUAL
 import com.dot.gallery.domain.settings.SettingsKeys
 import com.dot.gallery.domain.settings.normalizeLaunchRoute
 import org.jetbrains.compose.resources.stringResource
@@ -60,6 +66,12 @@ import com.dot.gallery.feature.settings.generated.resources.launch_on_timeline
 import com.dot.gallery.feature.settings.generated.resources.launch_on_timeline_description
 import com.dot.gallery.feature.settings.generated.resources.launch_screen_description
 import com.dot.gallery.feature.settings.generated.resources.other
+import com.dot.gallery.feature.settings.generated.resources.reencode_quality_jxl_effort
+import com.dot.gallery.feature.settings.generated.resources.reencode_quality_lossy
+import com.dot.gallery.feature.settings.generated.resources.reencode_quality_mode_auto_summary
+import com.dot.gallery.feature.settings.generated.resources.reencode_quality_mode_manual
+import com.dot.gallery.feature.settings.generated.resources.reencode_quality_summary
+import com.dot.gallery.feature.settings.generated.resources.reencode_quality_title
 import com.dot.gallery.feature.settings.generated.resources.settings_delete_scope_summary
 import com.dot.gallery.feature.settings.generated.resources.settings_delete_scope_title
 import com.dot.gallery.feature.settings.generated.resources.set_default_launch_screen
@@ -344,11 +356,58 @@ private fun GeneralListScreen(
     val trashHeader = stringResource(Res.string.trash)
     val otherHeader = stringResource(Res.string.other)
 
+    var reencodeMode by rememberPreference(SettingsKeys.reencodeQualityMode)
+    var reencodeLossyQuality by rememberPreference(SettingsKeys.reencodeLossyQuality)
+    var reencodeJxlEffort by rememberPreference(SettingsKeys.reencodeJxlEffort)
+    val isManualQuality = reencodeMode == REENCODE_MODE_MANUAL
+    val saveQualityHeaderTitle = stringResource(Res.string.reencode_quality_title)
+    val manualQualityPref = rememberSwitchPreference(
+        reencodeMode,
+        title = stringResource(Res.string.reencode_quality_mode_manual),
+        icon = Icons.Outlined.Tune,
+        summary = stringResource(
+            if (isManualQuality) Res.string.reencode_quality_summary
+            else Res.string.reencode_quality_mode_auto_summary
+        ),
+        isChecked = isManualQuality,
+        onCheck = { manual ->
+            reencodeMode = if (manual) REENCODE_MODE_MANUAL else REENCODE_MODE_AUTO
+        },
+        screenPosition = if (isManualQuality) Position.Top else Position.Alone
+    )
+    val lossyQualityPref = remember(reencodeLossyQuality) {
+        SettingsEntity.SeekPreference(
+            title = "",
+            icon = Icons.Outlined.HighQuality,
+            currentValue = reencodeLossyQuality.toFloat(),
+            minValue = 1f,
+            maxValue = 100f,
+            step = 0,
+            valueMultiplier = 1,
+            onSeek = { reencodeLossyQuality = it.roundToInt().coerceIn(1, 100) },
+            screenPosition = Position.Middle
+        )
+    }.copy(title = stringResource(Res.string.reencode_quality_lossy))
+    val jxlEffortPref = remember(reencodeJxlEffort) {
+        SettingsEntity.SeekPreference(
+            title = "",
+            icon = Icons.Outlined.Speed,
+            currentValue = reencodeJxlEffort.toFloat(),
+            minValue = 1f,
+            maxValue = 9f,
+            step = 0,
+            valueMultiplier = 1,
+            onSeek = { reencodeJxlEffort = it.roundToInt().coerceIn(1, 9) },
+            screenPosition = Position.Bottom
+        )
+    }.copy(title = stringResource(Res.string.reencode_quality_jxl_effort))
+
     val settingsList: SnapshotStateList<SettingsEntity> = remember(
         launchScreenPref, autoOpenKeyboardPref, startupHeader,
         openTrashPref, trashCanEnabledPref, trashConfirmationEnabledPref,
         allowVibrationsPref, deleteScopePref, trashHeader, otherHeader,
-        supportsTrash,
+        supportsTrash, saveQualityHeaderTitle, manualQualityPref, lossyQualityPref,
+        jxlEffortPref, isManualQuality,
     ) {
         mutableStateListOf<SettingsEntity>().apply {
             add(SettingsEntity.Header(title = startupHeader))
@@ -359,6 +418,12 @@ private fun GeneralListScreen(
                 add(openTrashPref)
                 add(trashCanEnabledPref)
                 add(trashConfirmationEnabledPref)
+            }
+            add(SettingsEntity.Header(title = saveQualityHeaderTitle))
+            add(manualQualityPref)
+            if (isManualQuality) {
+                add(lossyQualityPref)
+                add(jxlEffortPref)
             }
             add(SettingsEntity.Header(title = otherHeader))
             add(allowVibrationsPref)

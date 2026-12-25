@@ -161,7 +161,7 @@ jobs:
           set -euo pipefail
           chmod +x ./gradlew
           chmod +x scripts/native/*.sh || true
-          ./gradlew :app:androidApp:assembleArm64-v8aWithMLRelease \
+          ./gradlew :app:androidApp:assembleArm64-v8aNoMLRelease \
             --no-daemon \
             --build-cache \
             --max-workers=2 \
@@ -176,7 +176,7 @@ jobs:
           mkdir -p "$GITHUB_WORKSPACE/dist"
 
           BUILT_APK=""
-          for candidate in app/androidApp/build/outputs/apk/arm64-v8aWithML/release/*.apk output/*.apk; do
+          for candidate in app/androidApp/build/outputs/apk/arm64-v8aNoML/release/*.apk output/*.apk; do
             if [ -f "$candidate" ]; then
               case "$candidate" in
                 *unsigned*|*unaligned*) ;;
@@ -187,7 +187,7 @@ jobs:
 
           if [ -z "$BUILT_APK" ] || [ ! -f "$BUILT_APK" ]; then
             echo "::error::Signed release APK not found!"
-            ls -la app/androidApp/build/outputs/apk/arm64-v8aWithML/release/ || true
+            ls -la app/androidApp/build/outputs/apk/arm64-v8aNoML/release/ || true
             ls -la output/ || true
             exit 1
           fi

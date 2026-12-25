@@ -254,41 +254,11 @@ fun Context.launchEditImageIntent(packageName: String, uri: Uri) {
 
 suspend fun <T: Media> Context.launchEditIntent(media: T) {
     val uri = if (media.isCloud) resolveShareableUri(media) else media.getUri().authorizedUri(this)
-    val editorKey = if (media.isImage) SettingsKeys.defaultImageEditor else SettingsKeys.defaultVideoEditor
-    val settingsStore = DataStoreSettingsStore(activeDataStore)
-    var editor = runCatching {
-        settingsStore.observe(editorKey).first()
-    }.onFailure {
-        printWarn("media-ops.edit", "Default editor preference unreadable", mapOf("error" to it.toString()))
-    }.getOrDefault(editorKey.default)
-    if (media.isImage && editor == EDITOR_BUILTIN) {
-        val explicit = runCatching {
-            settingsStore.observe(SettingsKeys.imageEditorChoiceExplicit).first()
-        }.getOrDefault(false)
-        val resolved = resolveImageEditorChoice(editor, explicit)
-        if (resolved != editor) {
-            runCatching { settingsStore.put(editorKey, resolved) }
-                .onFailure {
-                    printWarn("media-ops.edit", "Default editor migration failed", mapOf("error" to it.toString()))
-                }
-            editor = resolved
-        }
-    }
     withContext(Dispatchers.Main) {
-        if (editor == EDITOR_STUDIO && launchStudioEditor(uri, media.mimeType)) return@withContext
+        if (launchStudioEditor(uri, media.mimeType)) return@withContext
         if (media.isImage) {
-            if (editor != EDITOR_BUILTIN && editor != EDITOR_STUDIO &&
-                launchExternalEditorPackage(editor, uri, media.mimeType)
-            ) {
-                return@withContext
-            }
             EditActivity.launchEditor(this@launchEditIntent, uri)
         } else {
-            if (editor != EDITOR_BUILTIN && editor != EDITOR_STUDIO &&
-                launchExternalEditorPackage(editor, uri, media.mimeType)
-            ) {
-                return@withContext
-            }
             val intent = Intent(Intent.ACTION_EDIT).apply {
                 addCategory(Intent.CATEGORY_DEFAULT)
                 setDataAndType(uri, media.mimeType)

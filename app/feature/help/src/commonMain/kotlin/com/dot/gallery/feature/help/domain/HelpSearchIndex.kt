@@ -194,7 +194,6 @@ object HelpSearchIndex {
             Entry("settings_general", Res.string.help_cat_settings_general, HelpRoute.Target.SETTINGS_GENERAL, HelpCategory.SETTINGS_GENERAL),
             Entry("settings_timeline_albums", Res.string.help_cat_timeline_albums, HelpRoute.Target.SETTINGS_TIMELINE_ALBUMS, HelpCategory.TIMELINE_ALBUMS),
             Entry("settings_media_viewer", Res.string.help_cat_viewer_settings, HelpRoute.Target.SETTINGS_MEDIA_VIEWER, HelpCategory.VIEWER_SETTINGS),
-            Entry("settings_editors", Res.string.settings_editors, HelpRoute.Target.SETTINGS_EDITORS, HelpCategory.VIEWER_SETTINGS),
             Entry("settings_gestures", Res.string.settings_gestures, HelpRoute.Target.SETTINGS_GESTURES, HelpCategory.VIEWER_SETTINGS),
             Entry("settings_smart", Res.string.help_cat_settings_smart, HelpRoute.Target.SETTINGS_SMART_FEATURES, HelpCategory.SETTINGS_SMART),
             Entry("settings_security", Res.string.help_cat_settings_security, HelpRoute.Target.SETTINGS_SECURITY, HelpCategory.SETTINGS_SECURITY),
@@ -263,10 +262,8 @@ object HelpSearchIndex {
             Toggle(Res.string.hdr_video_playback, HelpRoute.Target.SETTINGS_MEDIA_VIEWER, HelpCategory.VIEWER_SETTINGS),
             Toggle(Res.string.visual_search_title, HelpRoute.Target.SETTINGS_MEDIA_VIEWER, HelpCategory.VIEWER_SETTINGS),
             Toggle(Res.string.dark_media_viewer_title, HelpRoute.Target.SETTINGS_MEDIA_VIEWER, HelpCategory.VIEWER_SETTINGS),
-            // Editors
-            Toggle(Res.string.default_image_editor, HelpRoute.Target.SETTINGS_EDITORS, HelpCategory.VIEWER_SETTINGS),
-            Toggle(Res.string.default_video_editor, HelpRoute.Target.SETTINGS_EDITORS, HelpCategory.VIEWER_SETTINGS),
-            Toggle(Res.string.reencode_quality_title, HelpRoute.Target.SETTINGS_EDITORS, HelpCategory.VIEWER_SETTINGS),
+            // Save quality
+            Toggle(Res.string.reencode_quality_title, HelpRoute.Target.SETTINGS_GENERAL, HelpCategory.SETTINGS_GENERAL),
             // Security
             Toggle(Res.string.secure_mode_title, HelpRoute.Target.SETTINGS_SECURITY, HelpCategory.SETTINGS_SECURITY),
             Toggle(Res.string.security_metadata_isolation, HelpRoute.Target.SETTINGS_SECURITY, HelpCategory.SETTINGS_SECURITY),

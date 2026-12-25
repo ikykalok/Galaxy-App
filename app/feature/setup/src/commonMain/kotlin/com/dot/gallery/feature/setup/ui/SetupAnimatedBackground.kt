@@ -31,12 +31,12 @@ import com.dot.gallery.ui.theme.GalleryGlass
  */
 @Composable
 fun SetupAnimatedBackground(modifier: Modifier = Modifier, step: Int = 0) {
-    val base = MaterialTheme.colorScheme.surface
+    val base = Color(0xFFFCFAF5)
     val blobs = listOf(
-        MaterialTheme.colorScheme.primaryContainer,
-        MaterialTheme.colorScheme.tertiaryContainer,
-        MaterialTheme.colorScheme.secondaryContainer,
-        MaterialTheme.colorScheme.primary.copy(alpha = 0.45f),
+        Color(0xFFFFEED9),
+        Color(0xFFFFE3C2).copy(alpha = 0.72f),
+        Color(0xFFF6E896).copy(alpha = 0.28f),
+        Color(0xFFF7D6D6).copy(alpha = 0.35f),
     )
     val layout = BlobLayouts[step.mod(BlobLayouts.size)]
     val animated = layout.mapIndexed { index, target ->
@@ -47,8 +47,8 @@ fun SetupAnimatedBackground(modifier: Modifier = Modifier, step: Int = 0) {
         )
         position
     }
-    val scrimEdge = GalleryGlass.scrimEdge
-    val scrimMid = GalleryGlass.scrimMid
+    val scrimEdge = Color(0xFFFCFAF5).copy(alpha = 0.45f)
+    val scrimMid = Color.Transparent
 
     Box(modifier = modifier.fillMaxSize()) {
         Spacer(

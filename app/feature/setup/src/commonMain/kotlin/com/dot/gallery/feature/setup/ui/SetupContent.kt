@@ -25,6 +25,7 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.backhandler.BackHandler
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.painter.Painter
 import com.dot.gallery.core.ui.settings.rememberPreference
@@ -135,7 +136,8 @@ fun SetupContent(
                 when (state.pages[idx]) {
                     SetupPage.WELCOME -> SetupWelcomeContent(
                         appIcon = logoPainter(appLogoAlias),
-                        onNext = goNext
+                        onNext = goNext,
+                        onSkip = { if (actions.hasMediaAccess()) finish() else goNext() },
                     )
                     SetupPage.PERMISSIONS -> SetupPermissionsContent(
                         state = state.permissions,
@@ -187,7 +189,7 @@ fun SetupContent(
                 progress = { exitProgress.value },
                 heroCenter = heroTracker.center,
                 shape = SetupHeroShape.Done.toShape(),
-                color = MaterialTheme.colorScheme.primary,
+                color = Color(0xFFFFD8A8),
             )
         }
     }

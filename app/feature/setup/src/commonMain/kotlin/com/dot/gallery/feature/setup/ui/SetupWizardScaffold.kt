@@ -479,17 +479,29 @@ fun SetupBottomActions(
     onPrimary: () -> Unit,
     modifier: Modifier = Modifier,
     primaryEnabled: Boolean = true,
+    primaryContainerColor: Color = Color(0xFF1C1C1B),
+    primaryContentColor: Color = Color.White,
     secondaryLabel: String? = null,
     onSecondary: (() -> Unit)? = null,
 ) {
     Row(modifier = modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         if (secondaryLabel != null && onSecondary != null) {
             TextButton(onClick = onSecondary, modifier = Modifier.heightIn(min = 48.dp)) {
-                Text(secondaryLabel, style = MaterialTheme.typography.labelLarge)
+                Text(
+                    secondaryLabel,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = Color(0xFF6E6A63),
+                )
             }
         }
         Spacer(Modifier.weight(1f))
-        SetupPrimaryButton(label = primaryLabel, onClick = onPrimary, enabled = primaryEnabled)
+        SetupPrimaryButton(
+            label = primaryLabel,
+            onClick = onPrimary,
+            enabled = primaryEnabled,
+            containerColor = primaryContainerColor,
+            contentColor = primaryContentColor,
+        )
     }
 }
 
@@ -500,11 +512,17 @@ fun SetupPrimaryButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    containerColor: Color = Color(0xFF1C1C1B),
+    contentColor: Color = Color.White,
 ) {
     Button(
         onClick = onClick,
         enabled = enabled,
         shape = RoundedCornerShape(28.dp),
+        colors = androidx.compose.material3.ButtonDefaults.buttonColors(
+            containerColor = containerColor,
+            contentColor = contentColor,
+        ),
         contentPadding = PaddingValues(horizontal = 24.dp),
         modifier = modifier.heightIn(min = 56.dp),
     ) {

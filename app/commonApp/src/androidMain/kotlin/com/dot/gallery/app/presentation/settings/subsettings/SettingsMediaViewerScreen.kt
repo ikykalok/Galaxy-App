@@ -133,9 +133,6 @@ fun SettingsMediaViewerScreen() {
             onOpenViewerActions = {
                 eventHandler.navigate(Screen.SettingsViewerActionsScreen())
             },
-            onOpenEditors = {
-                eventHandler.navigate(Screen.SettingsEditorsScreen())
-            },
             searchSink = SettingsSearchRegistry::register,
             searchRoute = Screen.SettingsMediaViewerScreen(),
         ),

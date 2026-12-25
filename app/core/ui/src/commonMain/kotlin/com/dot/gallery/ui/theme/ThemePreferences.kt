@@ -30,7 +30,8 @@ enum class AppThemeMode(val value: String) {
     DARK("dark"),
     AMOLED("amoled"),
     MONOCHROME("monochrome"),
-    MONOCHROME_OLED("monochrome_oled");
+    MONOCHROME_OLED("monochrome_oled"),
+    NOTYPE("notype");
 
     companion object {
         fun fromValue(value: String): AppThemeMode =
@@ -50,6 +51,8 @@ data class ThemePreferences(
     val customFontPath: String = "",
     val themeMode: String = AppThemeMode.LIGHT.value,
     val dynamicColor: Boolean = true,
+    val inkTransitionEnabled: Boolean = true,
+    val inkTransitionDurationMs: Int = 1500,
 )
 
 val LocalThemePreferences = compositionLocalOf { ThemePreferences() }

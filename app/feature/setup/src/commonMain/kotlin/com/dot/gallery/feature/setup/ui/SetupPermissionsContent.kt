@@ -20,6 +20,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.dot.gallery.feature.setup.generated.resources.Res
 import com.dot.gallery.feature.setup.generated.resources.granted
@@ -73,14 +74,14 @@ fun SetupPermissionsContent(
     }
     SetupStepScaffold(
         modifier = modifier,
-        stepNumber = stepNumber,
-        totalSteps = totalSteps,
-        stepName = stringResource(Res.string.setup_step_permissions),
+        stepNumber = 0,
+        totalSteps = 0,
+        stepName = null,
         hero = SetupHero(
             icon = Icons.Outlined.Image,
             shape = SetupHeroShape.Permissions.toShape(),
-            containerColor = MaterialTheme.colorScheme.tertiaryContainer,
-            contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+            containerColor = Color(0xFFFFE8CC),
+            contentColor = Color(0xFF1C1C1B),
         ),
         title = stringResource(Res.string.setup_permissions_title),
         subtitle = stringResource(Res.string.setup_permissions_subtitle),
@@ -172,8 +173,8 @@ private fun PermissionRow(
         summary = stringResource(copy.summary),
         icon = copy.icon,
         status = status,
-        statusColor = if (core && !granted) MaterialTheme.colorScheme.onSurfaceVariant
-        else MaterialTheme.colorScheme.primary,
+        statusColor = if (core && !granted) Color(0xFF6E6A63)
+        else Color(0xFFB35C1E),
         position = position,
         onClick = onClick,
         trailing = when {

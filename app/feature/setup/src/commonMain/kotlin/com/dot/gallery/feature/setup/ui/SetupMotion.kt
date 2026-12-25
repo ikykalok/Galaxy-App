@@ -165,6 +165,11 @@ internal fun SetupExitBurst(
         val outline = shape.createOutline(Size(base, base), layoutDirection, this)
         translate(center.x - base / 2f, center.y - base / 2f) {
             val pivot = Offset(base / 2f, base / 2f)
+            scale(scale * 1.18f, pivot) {
+                rotate(60f * p, pivot) {
+                    drawOutline(outline, Color(0xFFFFE8C8), alpha = alpha * 0.72f)
+                }
+            }
             scale(scale, pivot) {
                 rotate(90f * p, pivot) {
                     drawOutline(outline, color, alpha = alpha)

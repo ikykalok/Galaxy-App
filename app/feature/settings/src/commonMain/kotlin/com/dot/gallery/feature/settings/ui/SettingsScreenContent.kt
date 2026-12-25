@@ -111,13 +111,6 @@ fun SettingsScreenContent(
             title = stringResource(Res.string.settings_gestures),
             summary = stringResource(Res.string.settings_gestures_summary),
             onClick = { actions.onNavigate(SettingsRoute.GESTURES) },
-            screenPosition = Position.Middle
-        )
-        val editorsPref = rememberPreference(
-            icon = Icons.Outlined.Edit,
-            title = stringResource(Res.string.settings_editors),
-            summary = stringResource(Res.string.settings_editors_summary),
-            onClick = { actions.onNavigate(SettingsRoute.EDITORS) },
             screenPosition = Position.Bottom
         )
         val securityPref = rememberPreference(
@@ -170,13 +163,13 @@ fun SettingsScreenContent(
             screenPosition = Position.Bottom
         )
         return remember(
-            appearancePref, timelineAlbumsPref, mediaViewerPref, gesturesPref, editorsPref,
+            appearancePref, timelineAlbumsPref, mediaViewerPref, gesturesPref,
             securityPref, generalPref, backupPref, cloudPref, smartPref, helpPref,
             aboutPref,
         ) {
             mutableStateListOf<SettingsEntity>(
                 appearancePref, timelineAlbumsPref,
-                mediaViewerPref, gesturesPref, editorsPref,
+                mediaViewerPref, gesturesPref,
                 securityPref, generalPref, backupPref,
             ).apply {
                 if (cloudPref != null) add(cloudPref)

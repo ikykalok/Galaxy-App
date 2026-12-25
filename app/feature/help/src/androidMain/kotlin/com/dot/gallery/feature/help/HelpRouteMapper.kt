@@ -33,7 +33,7 @@ fun HelpRoute.toScreenRoute(): String = when (this) {
         HelpRoute.Target.SETTINGS_APPEARANCE -> Screen.SettingsAppearanceScreen()
         HelpRoute.Target.SETTINGS_GENERAL -> Screen.SettingsGeneralScreen()
         HelpRoute.Target.SETTINGS_MEDIA_VIEWER -> Screen.SettingsMediaViewerScreen()
-        HelpRoute.Target.SETTINGS_EDITORS -> Screen.SettingsEditorsScreen()
+        HelpRoute.Target.SETTINGS_EDITORS -> Screen.SettingsGeneralScreen()
         HelpRoute.Target.SETTINGS_GESTURES -> Screen.SettingsGesturesScreen()
         HelpRoute.Target.SETTINGS_TIMELINE_ALBUMS -> Screen.SettingsTimelineAlbumsScreen()
         HelpRoute.Target.SETTINGS_SECURITY -> Screen.SettingsSecurityScreen()

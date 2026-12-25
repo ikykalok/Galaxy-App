@@ -16,7 +16,10 @@ import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import com.dot.gallery.core.ui.generated.resources.Res
+import com.dot.gallery.core.ui.generated.resources.caveat
 import com.dot.gallery.core.ui.generated.resources.dot_gothic_16
+import com.dot.gallery.core.ui.generated.resources.eb_garamond
+import com.dot.gallery.core.ui.generated.resources.figtree
 import com.dot.gallery.core.ui.generated.resources.google_sans_bold
 import com.dot.gallery.core.ui.generated.resources.google_sans_bold_italic
 import com.dot.gallery.core.ui.generated.resources.google_sans_flex
@@ -30,6 +33,7 @@ import com.dot.gallery.core.ui.generated.resources.jetbrains_mono
 import com.dot.gallery.core.ui.generated.resources.outfit
 import com.dot.gallery.core.ui.generated.resources.plus_jakarta_sans
 import com.dot.gallery.core.ui.generated.resources.sans_flex
+import com.dot.gallery.core.ui.generated.resources.special_elite
 import org.jetbrains.compose.resources.Font
 
 val GoogleSansFontFamily: FontFamily
@@ -155,6 +159,22 @@ val PlusJakartaSansFontFamily: FontFamily
 val DotGothicFontFamily: FontFamily
     @Composable
     get() = FontFamily(Font(Res.font.dot_gothic_16, FontWeight.Normal))
+
+val SpecialEliteFontFamily: FontFamily
+    @Composable
+    get() = FontFamily(Font(Res.font.special_elite, FontWeight.Normal))
+
+val FigtreeFontFamily: FontFamily
+    @Composable
+    get() = FontFamily(Font(Res.font.figtree, FontWeight.Normal))
+
+val CaveatFontFamily: FontFamily
+    @Composable
+    get() = FontFamily(Font(Res.font.caveat, FontWeight.Normal))
+
+val EBGaramondFontFamily: FontFamily
+    @Composable
+    get() = FontFamily(Font(Res.font.eb_garamond, FontWeight.Normal))
 
 @OptIn(ExperimentalTextApi::class)
 val InterFontFamily: FontFamily

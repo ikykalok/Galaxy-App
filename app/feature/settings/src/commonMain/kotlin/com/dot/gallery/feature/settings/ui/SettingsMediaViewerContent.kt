@@ -444,40 +444,6 @@ private fun MediaViewerListContent(
             )
         }
 
-        val builtinEditorLabel = stringResource(Res.string.default_image_editor_builtin)
-        val studioEditorLabel = stringResource(Res.string.default_image_editor_studio)
-        val studioVideoLabel = stringResource(Res.string.default_video_editor_studio)
-        val askVideoLabel = stringResource(Res.string.default_video_editor_ask)
-        val imageEditorLabel = remember(defaultEditor, state.editApps, builtinEditorLabel, studioEditorLabel) {
-            if (defaultEditor == EDITOR_BUILTIN) {
-                builtinEditorLabel
-            } else if (defaultEditor == EDITOR_STUDIO) {
-                studioEditorLabel
-            } else {
-                state.editApps.find { it.packageName == defaultEditor }?.label
-                    ?: builtinEditorLabel
-            }
-        }
-        val videoEditorLabel = remember(defaultVideoEditor, state.videoEditApps, studioVideoLabel, askVideoLabel) {
-            when (defaultVideoEditor) {
-                EDITOR_STUDIO -> studioVideoLabel
-                EDITOR_BUILTIN -> askVideoLabel
-                else -> state.videoEditApps.find { it.packageName == defaultVideoEditor }?.label
-                    ?: askVideoLabel
-            }
-        }
-        val editorsSummary = remember(imageEditorLabel, videoEditorLabel) {
-            "$imageEditorLabel · $videoEditorLabel"
-        }
-        val editorsPref = rememberPreference(
-            editorsSummary,
-            title = stringResource(Res.string.settings_editors),
-            icon = Icons.Outlined.Edit,
-            summary = editorsSummary,
-            onClick = onOpenEditors,
-            screenPosition = Position.Middle
-        )
-
         val disableSmoothingPref = rememberSwitchPreference(
             disableSmoothing,
             title = stringResource(Res.string.disable_smoothing_title),
@@ -588,7 +554,7 @@ private fun MediaViewerListContent(
 
         return remember(
             viewingHeader, fullBrightnessViewPref, showMediaDateHeaderPref,
-            viewerActionBarPref, editorsPref, disableSmoothingPref,
+            viewerActionBarPref, disableSmoothingPref,
             darkMediaViewerPref,
             visualSearchPref, slideshowPref,
             videoPlaybackHeader, autoHideOnVideoPlayPref, autoPlayVideoPref, loopVideosPref,
@@ -600,7 +566,6 @@ private fun MediaViewerListContent(
                 add(fullBrightnessViewPref)
                 add(showMediaDateHeaderPref)
                 add(viewerActionBarPref)
-                add(editorsPref)
                 add(disableSmoothingPref)
                 add(darkMediaViewerPref)
                 add(visualSearchPref)

@@ -77,6 +77,7 @@ import com.dot.gallery.app.presentation.util.currentLauncherAlias
 import com.dot.gallery.app.presentation.util.toggleOrientation
 import com.dot.gallery.app.presentation.widget.data.WidgetDeepLink
 import com.dot.gallery.ui.theme.GalleryTheme
+import com.dot.gallery.ui.theme.InkTransitionHost
 import com.dot.gallery.ui.theme.isDarkTheme
 import com.dot.gallery.core.image.thumbnail.ThumbnailTelemetry
 import com.dot.gallery.core.metrics.StartupTracer
@@ -180,7 +181,8 @@ class MainActivity : AppCompatActivity() {
                     LocalStartupWorkGate provides startupWorkGate
                 ) {
                     AppThemeLocals {
-                        GalleryTheme {
+                        InkTransitionHost {
+                            GalleryTheme {
                         LaunchedEffect(Unit) {
                             StartupTracer.trace("MainActivity.firstCompositionApplied") {}
                             StartupTracer.dump()
@@ -424,6 +426,7 @@ class MainActivity : AppCompatActivity() {
                                     }
                                 )
                             }
+                        }
                         }
                     }
                     }
