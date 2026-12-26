@@ -43,16 +43,6 @@ if [ -z "$CMAKE_BIN" ]; then
     exit 1
 fi
 
-WORK="$(mktemp -d)"
-trap 'rm -rf "$WORK"' EXIT
-ZXING_SRC="$WORK/zxing-cpp"
-native_set_reproducible_env
-# The writer backend (libzint) is shipped as symlinks into a submodule that the release archive
-# does not contain; a reader-only build never touches it, so leave it out of the extraction.
-native_prepare_source ZXING_CPP_SOURCE_DIR zxing-cpp "$ZXING_SRC" \
-    "https://github.com/zxing-cpp/zxing-cpp/archive/refs/tags/v$ZXING_CPP_VERSION.tar.gz" \
-    "$ZXING_CPP_SHA256" core/src/ReadBarcode.h '*/core/src/libzint/*' '*/wrappers/*'
-
 build_abi() {
     local ABI="$1"
     local BUILD="$WORK/build-$ABI"
@@ -99,6 +89,7 @@ build_abi() {
         cp "$BUILD/core/Version.h" "$OUT/include/ZXing/"
     fi
     native_normalize_archives "$OUT/lib/libZXing.a"
+    native_mark_prebuilt_valid "$OUT"
 }
 
 declare -a ABIS=()
@@ -127,6 +118,21 @@ fi
 if [ "${#ABIS[@]}" -eq 0 ]; then
     add_abi "arm64-v8a"
 fi
+
+if native_all_prebuilts_valid "$OUT_ROOT" "lib/libZXing.a" "include/ZXing/ReadBarcode.h" -- "${ABIS[@]}"; then
+    echo "PASS: Using cached prebuilt zxingcpp native libs for ${ABIS[*]}"
+    exit 0
+fi
+
+WORK="$(mktemp -d)"
+trap 'rm -rf "$WORK"' EXIT
+ZXING_SRC="$WORK/zxing-cpp"
+native_set_reproducible_env
+# The writer backend (libzint) is shipped as symlinks into a submodule that the release archive
+# does not contain; a reader-only build never touches it, so leave it out of the extraction.
+native_prepare_source ZXING_CPP_SOURCE_DIR zxing-cpp "$ZXING_SRC" \
+    "https://github.com/zxing-cpp/zxing-cpp/archive/refs/tags/v$ZXING_CPP_VERSION.tar.gz" \
+    "$ZXING_CPP_SHA256" core/src/ReadBarcode.h '*/core/src/libzint/*' '*/wrappers/*'
 
 for ABI in "${ABIS[@]}"; do
     build_abi "$ABI"

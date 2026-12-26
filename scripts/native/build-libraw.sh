@@ -63,27 +63,6 @@ echo "NDK      = $NDK_DIR"
 echo "CMake    = $CMAKE_BIN"
 echo "Out      = $OUT_ROOT"
 
-# --- Source download -------------------------------------------------------------------------
-WORK="$(mktemp -d)"
-trap 'rm -rf "$WORK"' EXIT
-ZLIB_SRC="$WORK/zlib"
-JPEG_SRC="$WORK/libjpeg-turbo"
-RAW_SRC="$WORK/LibRaw"
-TIFF_SRC="$WORK/libtiff"
-native_set_reproducible_env
-native_prepare_source ZLIB_SOURCE_DIR zlib "$ZLIB_SRC" \
-    "https://github.com/madler/zlib/releases/download/v$ZLIB_VERSION/zlib-$ZLIB_VERSION.tar.gz" \
-    "9a93b2b7dfdac77ceba5a558a580e74667dd6fede4585b91eefb60f03b72df23" CMakeLists.txt
-native_prepare_source LIBJPEG_TURBO_SOURCE_DIR libjpeg-turbo "$JPEG_SRC" \
-    "https://github.com/libjpeg-turbo/libjpeg-turbo/releases/download/$LIBJPEGTURBO_VERSION/libjpeg-turbo-$LIBJPEGTURBO_VERSION.tar.gz" \
-    "99130559e7d62e8d695f2c0eaeef912c5828d5b84a0537dcb24c9678c9d5b76b" CMakeLists.txt
-native_prepare_source LIBRAW_SOURCE_DIR LibRaw "$RAW_SRC" \
-    "https://www.libraw.org/data/LibRaw-$LIBRAW_VERSION.tar.gz" \
-    "dba34b7fc1143503942fa32ad9db43e94f714e62a4a856e91617f8f3e1e0aa5c" Makefile.dist
-native_prepare_source LIBTIFF_SOURCE_DIR libtiff "$TIFF_SRC" \
-    "https://download.osgeo.org/libtiff/tiff-$LIBTIFF_VERSION.tar.gz" \
-    "88b3979e6d5c7e32b50d7ec72fb15af724f6ab2cbf7e10880c360a77e4b5d99a" CMakeLists.txt
-
 build_abi() {
     local ABI="$1"
     echo "================================================================"
@@ -197,6 +176,7 @@ build_abi() {
     mkdir -p "$OUT/include/libraw"
     cp -f "$STAGE"/include/libraw/*.h "$OUT/include/libraw/" 2>/dev/null || true
     native_normalize_archives "$OUT/lib/"*.a
+    native_mark_prebuilt_valid "$OUT"
     echo "==> Installed $ABI: $(ls -1 "$OUT/lib")"
 }
 
@@ -222,6 +202,32 @@ else
     done
 fi
 if [ "${#ABIS[@]}" -eq 0 ]; then add_abi "arm64-v8a"; fi
+
+if native_all_prebuilts_valid "$OUT_ROOT" "lib/libz.a" "lib/libjpeg.a" "lib/libtiff.a" "lib/libraw.a" "include/libraw/libraw.h" -- "${ABIS[@]}"; then
+    echo "PASS: Using cached prebuilt rawcodec native libs for ${ABIS[*]}"
+    exit 0
+fi
+
+# --- Source download -------------------------------------------------------------------------
+WORK="$(mktemp -d)"
+trap 'rm -rf "$WORK"' EXIT
+ZLIB_SRC="$WORK/zlib"
+JPEG_SRC="$WORK/libjpeg-turbo"
+RAW_SRC="$WORK/LibRaw"
+TIFF_SRC="$WORK/libtiff"
+native_set_reproducible_env
+native_prepare_source ZLIB_SOURCE_DIR zlib "$ZLIB_SRC" \
+    "https://github.com/madler/zlib/releases/download/v$ZLIB_VERSION/zlib-$ZLIB_VERSION.tar.gz" \
+    "9a93b2b7dfdac77ceba5a558a580e74667dd6fede4585b91eefb60f03b72df23" CMakeLists.txt
+native_prepare_source LIBJPEG_TURBO_SOURCE_DIR libjpeg-turbo "$JPEG_SRC" \
+    "https://github.com/libjpeg-turbo/libjpeg-turbo/releases/download/$LIBJPEGTURBO_VERSION/libjpeg-turbo-$LIBJPEGTURBO_VERSION.tar.gz" \
+    "99130559e7d62e8d695f2c0eaeef912c5828d5b84a0537dcb24c9678c9d5b76b" CMakeLists.txt
+native_prepare_source LIBRAW_SOURCE_DIR LibRaw "$RAW_SRC" \
+    "https://www.libraw.org/data/LibRaw-$LIBRAW_VERSION.tar.gz" \
+    "dba34b7fc1143503942fa32ad9db43e94f714e62a4a856e91617f8f3e1e0aa5c" Makefile.dist
+native_prepare_source LIBTIFF_SOURCE_DIR libtiff "$TIFF_SRC" \
+    "https://download.osgeo.org/libtiff/tiff-$LIBTIFF_VERSION.tar.gz" \
+    "88b3979e6d5c7e32b50d7ec72fb15af724f6ab2cbf7e10880c360a77e4b5d99a" CMakeLists.txt
 
 for abi in "${ABIS[@]}"; do
     build_abi "$abi"

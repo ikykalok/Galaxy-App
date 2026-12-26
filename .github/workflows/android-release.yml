@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       version_override:
-        description: "Optional version override (e.g. 1.0.4). Leave blank to read from build.gradle.kts."
+        description: "Optional version override (e.g. 1.0.8). Leave blank to read from build.gradle.kts."
         required: false
         default: ""
 
@@ -68,7 +68,7 @@ jobs:
 
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            cmake ninja-build pkg-config autoconf automake libtool nasm yasm make curl git tar patch python3
+            cmake ninja-build pkg-config autoconf automake libtool nasm yasm make curl git tar patch python3 util-linux zstd
 
           {
             echo "ANDROID_HOME=$SDK_ROOT"
@@ -76,26 +76,86 @@ jobs:
             echo "ANDROID_NDK_HOME=$SDK_ROOT/ndk/28.2.13676358"
           } >> "$GITHUB_ENV"
 
-      - name: Cache native C++ prebuilts & build artifacts
-        uses: actions/cache@v5
+      - name: Compute stable native cache key
+        id: native-key
+        run: |
+          set -euo pipefail
+          NATIVE_HASH=$(
+            {
+              sed -n 's/^refra\.ndkVersion=//p' gradle.properties
+              find scripts/native -type f | sort | xargs sha256sum
+              find app/androidApp/src/main/cpp -maxdepth 1 -type f \( -name 'CMakeLists.txt' -o -name '*.cpp' -o -name '*.c' -o -name '*.h' \) | sort | xargs sha256sum
+            } | sha256sum | cut -c1-12
+          )
+          ASSET_NAME="native-prebuilts-arm64-${NATIVE_HASH}.tar.gz"
+          echo "native_hash=$NATIVE_HASH" >> "$GITHUB_OUTPUT"
+          echo "asset_name=$ASSET_NAME" >> "$GITHUB_OUTPUT"
+          echo "GALAXY_CI_PREBUILT_HASH=$NATIVE_HASH" >> "$GITHUB_ENV"
+          echo "Computed native hash: $NATIVE_HASH ($ASSET_NAME)"
+
+      - name: Restore native C++ cache (Layer A)
+        id: native-cache
+        uses: actions/cache/restore@v5
         with:
           path: |
-            app/androidApp/src/main/cpp/heifenc
             app/androidApp/src/main/cpp/heif
+            app/androidApp/src/main/cpp/heifenc
             app/androidApp/src/main/cpp/imgcodec
             app/androidApp/src/main/cpp/jp2codec
             app/androidApp/src/main/cpp/rawcodec
             app/androidApp/src/main/cpp/zxingcpp
             app/androidApp/.cxx
-            native-downloads
-          key: native-${{ runner.os }}-${{ hashFiles('scripts/native/**', 'app/androidApp/src/main/cpp/CMakeLists.txt', 'app/androidApp/src/main/cpp/*.cpp', 'gradle.properties') }}
+            build/native-downloads
+          key: native-arm64-${{ steps.native-key.outputs.native_hash }}
           restore-keys: |
-            native-${{ runner.os }}-
+            native-arm64-
+
+      - name: Restore permanent native prebuilt cache (Layer B - ci-native-cache)
+        id: perm-cache
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          HASH="${{ steps.native-key.outputs.native_hash }}"
+          ASSET="${{ steps.native-key.outputs.asset_name }}"
+          STACKS=(heif heifenc imgcodec jp2codec rawcodec zxingcpp)
+
+          all_fresh=1
+          for s in "${STACKS[@]}"; do
+            m="app/androidApp/src/main/cpp/$s/arm64-v8a/.prebuilt-hash"
+            if [ ! -f "$m" ] || [ "$(tr -d '[:space:]' < "$m")" != "$HASH" ]; then
+              all_fresh=0
+              break
+            fi
+          done
+
+          if [ "$all_fresh" -eq 1 ]; then
+            echo "Layer A native prebuilts already match $HASH."
+            echo "prebuilt_cache_hit=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          if gh release download ci-native-cache -p "$ASSET" -D "$RUNNER_TEMP" >/dev/null 2>&1; then
+            echo "Restored $ASSET from ci-native-cache release!"
+            tar -xzf "$RUNNER_TEMP/$ASSET" -C "$GITHUB_WORKSPACE"
+            rm -f "$RUNNER_TEMP/$ASSET"
+            for s in "${STACKS[@]}"; do
+              d="app/androidApp/src/main/cpp/$s/arm64-v8a"
+              if [ -d "$d/lib" ]; then
+                printf '%s\n' "$HASH" > "$d/.prebuilt-hash"
+              fi
+            done
+            echo "prebuilt_cache_hit=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Permanent cache asset $ASSET not yet in ci-native-cache; will build cleanly and upload."
+            echo "prebuilt_cache_hit=false" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
         with:
           cache-read-only: false
+          cache-cleanup: always
 
       - name: Validate & decode permanent signing keystore (fail fast)
         env:
@@ -157,15 +217,59 @@ jobs:
           echo "Detected version=$VERSION | tag=v.$VERSION | title=Galaxy v$VERSION"
 
       - name: Build signed arm64-v8a release APK
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          chmod +x ./gradlew
-          chmod +x scripts/native/*.sh || true
+          chmod +x ./gradlew scripts/native/*.sh
           ./gradlew :app:androidApp:assembleArm64-v8aNoMLRelease \
             --no-daemon \
             --build-cache \
             --max-workers=2 \
             -Dorg.gradle.jvmargs="-Xmx6g -XX:MaxMetaspaceSize=1g -XX:+HeapDumpOnOutOfMemoryError"
+
+      - name: Save native C++ cache (Layer A)
+        if: always() && steps.native-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v5
+        with:
+          path: |
+            app/androidApp/src/main/cpp/heif
+            app/androidApp/src/main/cpp/heifenc
+            app/androidApp/src/main/cpp/imgcodec
+            app/androidApp/src/main/cpp/jp2codec
+            app/androidApp/src/main/cpp/rawcodec
+            app/androidApp/src/main/cpp/zxingcpp
+            app/androidApp/.cxx
+            build/native-downloads
+          key: native-arm64-${{ steps.native-key.outputs.native_hash }}
+
+      - name: Publish permanent native prebuilt cache (Layer B - ci-native-cache)
+        if: success() && steps.perm-cache.outputs.prebuilt_cache_hit != 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          ASSET="${{ steps.native-key.outputs.asset_name }}"
+          TAR_PATH="$RUNNER_TEMP/$ASSET"
+          tar -czf "$TAR_PATH" \
+            app/androidApp/src/main/cpp/heif/arm64-v8a \
+            app/androidApp/src/main/cpp/heifenc/arm64-v8a \
+            app/androidApp/src/main/cpp/imgcodec/arm64-v8a \
+            app/androidApp/src/main/cpp/jp2codec/arm64-v8a \
+            app/androidApp/src/main/cpp/rawcodec/arm64-v8a \
+            app/androidApp/src/main/cpp/zxingcpp/arm64-v8a
+          ls -lh "$TAR_PATH"
+
+          if ! gh release view ci-native-cache >/dev/null 2>&1; then
+            gh release create ci-native-cache \
+              --prerelease \
+              --title "CI Native Prebuilt Cache" \
+              --notes "Internal CI Native Prebuilt Cache — Do Not Delete. Stores compiled arm64-v8a static libraries so builds skip C++ compilation."
+          fi
+
+          gh release upload ci-native-cache "$TAR_PATH" --clobber
+          rm -f "$TAR_PATH"
+          echo "Published permanent native cache asset: $ASSET"
 
       - name: Stage & verify final release APK
         id: apk
@@ -176,7 +280,10 @@ jobs:
           mkdir -p "$GITHUB_WORKSPACE/dist"
 
           BUILT_APK=""
-          for candidate in app/androidApp/build/outputs/apk/arm64-v8aNoML/release/*.apk output/*.apk; do
+          for candidate in \
+            app/androidApp/build/outputs/apk/arm64-v8aNoML/release/*.apk \
+            app/androidApp/build/outputs/apk/arm64-v8aWithML/release/*.apk \
+            output/*.apk; do
             if [ -f "$candidate" ]; then
               case "$candidate" in
                 *unsigned*|*unaligned*) ;;
@@ -232,7 +339,7 @@ jobs:
 
           if gh release view "$TAG" >/dev/null 2>&1; then
             echo "Updating existing release $TAG..."
-            gh release edit "$TAG" --title "$TITLE" "${NOTES_ARGS[@]}"
+            gh release edit "$TAG" --title "$TITLE" "${NOTES_ARGS[@]}" --latest
           else
             echo "Creating new release $TAG..."
             gh release create "$TAG" --title "$TITLE" "${NOTES_ARGS[@]}" --latest

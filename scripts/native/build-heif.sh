@@ -61,19 +61,6 @@ echo "NDK      = $NDK_DIR"
 echo "CMake    = $CMAKE_BIN"
 echo "Out      = $OUT_ROOT"
 
-# --- Source download (cached in a temp dir) --------------------------------------------------
-WORK="$(mktemp -d)"
-trap 'rm -rf "$WORK"' EXIT
-DE265_SRC="$WORK/libde265"
-HEIF_SRC="$WORK/libheif"
-native_set_reproducible_env
-native_prepare_source LIBDE265_SOURCE_DIR libde265 "$DE265_SRC" \
-    "https://github.com/strukturag/libde265/releases/download/v$LIBDE265_VERSION/libde265-$LIBDE265_VERSION.tar.gz" \
-    "00251986c29d34d3af7117ed05874950c875dd9292d016be29d3b3762666511d" CMakeLists.txt
-native_prepare_source LIBHEIF_SOURCE_DIR libheif "$HEIF_SRC" \
-    "https://github.com/strukturag/libheif/releases/download/v$LIBHEIF_VERSION/libheif-$LIBHEIF_VERSION.tar.gz" \
-    "6c4a5b08e6eae66d199977468859dea3b5e059081db8928f7c7c16e53836c906" CMakeLists.txt
-
 build_abi() {
     local ABI="$1"
     echo "================================================================"
@@ -127,6 +114,7 @@ build_abi() {
     cp -f "$STAGE/lib/libde265.a" "$OUT/lib/"
     cp -Rf "$STAGE/include/libheif" "$OUT/include/"
     native_normalize_archives "$OUT/lib/"*.a
+    native_mark_prebuilt_valid "$OUT"
     echo "==> Installed $ABI: $(ls -1 "$OUT/lib")"
 }
 
@@ -156,6 +144,24 @@ else
     done
 fi
 if [ "${#ABIS[@]}" -eq 0 ]; then add_abi "arm64-v8a"; fi
+
+if native_all_prebuilts_valid "$OUT_ROOT" "lib/libheif.a" "lib/libde265.a" "include/libheif/heif.h" -- "${ABIS[@]}"; then
+    echo "PASS: Using cached prebuilt heif native libs for ${ABIS[*]}"
+    exit 0
+fi
+
+# --- Source download (cached in a temp dir) --------------------------------------------------
+WORK="$(mktemp -d)"
+trap 'rm -rf "$WORK"' EXIT
+DE265_SRC="$WORK/libde265"
+HEIF_SRC="$WORK/libheif"
+native_set_reproducible_env
+native_prepare_source LIBDE265_SOURCE_DIR libde265 "$DE265_SRC" \
+    "https://github.com/strukturag/libde265/releases/download/v$LIBDE265_VERSION/libde265-$LIBDE265_VERSION.tar.gz" \
+    "00251986c29d34d3af7117ed05874950c875dd9292d016be29d3b3762666511d" CMakeLists.txt
+native_prepare_source LIBHEIF_SOURCE_DIR libheif "$HEIF_SRC" \
+    "https://github.com/strukturag/libheif/releases/download/v$LIBHEIF_VERSION/libheif-$LIBHEIF_VERSION.tar.gz" \
+    "6c4a5b08e6eae66d199977468859dea3b5e059081db8928f7c7c16e53836c906" CMakeLists.txt
 
 for abi in "${ABIS[@]}"; do
     build_abi "$abi"

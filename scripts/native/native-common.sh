@@ -25,6 +25,127 @@ native_normalize_archives() {
     "$strip_bin" -S "$@"
 }
 
+# Downloads a URL cleanly with retries, User-Agent, and strictly host-scoped GitHub Auth
+# so GITHUB_TOKEN is never leaked to third-party hosts or cross-host CDN redirects.
+native_download() {
+    local url="$1"
+    local dest_file="$2"
+    local host token
+    host="${url#http://}"
+    host="${host#https://}"
+    host="${host%%/*}"
+    host="${host%%:*}"
+
+    token="${GITHUB_TOKEN:-${GH_TOKEN:-}}"
+
+    local -a curl_args=(
+        -fsSL
+        --retry 5
+        --retry-delay 5
+        --retry-max-time 300
+        --retry-all-errors
+        --connect-timeout 30
+        --max-time 300
+        -A "Galaxy-CI-Builder/1.0 (+https://github.com/ikykalok/Galaxy-App)"
+    )
+
+    case "$host" in
+        github.com|api.github.com|codeload.github.com|objects.githubusercontent.com)
+            if [ -n "$token" ]; then
+                if curl "${curl_args[@]}" -H "Authorization: Bearer ${token}" "$url" -o "$dest_file"; then
+                    return 0
+                fi
+                echo "WARNING: Authenticated curl failed for $url; retrying without auth header..." >&2
+            fi
+            ;;
+    esac
+
+    curl "${curl_args[@]}" "$url" -o "$dest_file"
+}
+
+native_extract_tar() {
+    local archive="$1"
+    local destination="$2"
+    shift 2
+    local -a tar_extra=("$@")
+    # GNU tar reads a Windows drive path ("D:/...") as a remote host spec; keep it local.
+    # bsdtar (macOS) neither needs nor accepts --force-local.
+    if tar --version 2>/dev/null | grep -q "GNU tar"; then
+        tar --force-local ${tar_extra[@]+"${tar_extra[@]}"} -xzf "$archive" --strip-components=1 -C "$destination"
+    else
+        tar ${tar_extra[@]+"${tar_extra[@]}"} -xzf "$archive" --strip-components=1 -C "$destination"
+    fi
+}
+
+native_fallback_github_source() {
+    local url="$1"
+    local destination="$2"
+    local sentinel="$3"
+    shift 3
+    local -a tar_extra=("$@")
+
+    # Match https://github.com/<owner>/<repo>/releases/download/<tag>/<file>
+    if [[ "$url" =~ ^https://github\.com/([^/]+/[^/]+)/releases/download/([^/]+)/ ]]; then
+        local repo_slug="${BASH_REMATCH[1]}"
+        local tag="${BASH_REMATCH[2]}"
+        local archive_url="https://github.com/${repo_slug}/archive/refs/tags/${tag}.tar.gz"
+        local tmp_tar
+        tmp_tar="$(mktemp "${WORK:-/tmp}/.fallback-archive.XXXXXX.tar.gz")"
+        echo "==> Release asset blocked/unavailable; trying GitHub tag archive: $archive_url" >&2
+        if native_download "$archive_url" "$tmp_tar"; then
+            rm -rf "$destination"
+            mkdir -p "$destination"
+            if native_extract_tar "$tmp_tar" "$destination" ${tar_extra[@]+"${tar_extra[@]}"} && [ -e "$destination/$sentinel" ]; then
+                rm -f "$tmp_tar"
+                return 0
+            fi
+        fi
+        rm -f "$tmp_tar"
+
+        if command -v git >/dev/null 2>&1; then
+            echo "==> Tag archive failed; trying shallow git clone fallback for $repo_slug ($tag)" >&2
+            rm -rf "$destination"
+            if git clone --depth 1 --branch "$tag" "https://github.com/${repo_slug}.git" "$destination" >/dev/null 2>&1; then
+                rm -rf "$destination/.git"
+                if [ -e "$destination/$sentinel" ]; then
+                    return 0
+                fi
+            fi
+        fi
+    fi
+
+    return 1
+}
+
+native_acquire_lock() {
+    local lock_file="$1"
+    if command -v flock >/dev/null 2>&1; then
+        exec 200>"$lock_file"
+        flock -x 200
+    else
+        local dir_lock="${lock_file}.dir"
+        local waited=0
+        while ! mkdir "$dir_lock" 2>/dev/null; do
+            sleep 1
+            waited=$((waited + 1))
+            if [ "$waited" -ge 300 ]; then
+                echo "WARNING: Stale native download lock detected, stealing $dir_lock" >&2
+                rm -rf "$dir_lock"
+            fi
+        done
+    fi
+}
+
+native_release_lock() {
+    local lock_file="$1"
+    if command -v flock >/dev/null 2>&1; then
+        flock -u 200 || true
+        exec 200>&- || true
+    else
+        rmdir "${lock_file}.dir" 2>/dev/null || true
+    fi
+}
+
 native_prepare_source() {
     local env_name="$1"
     local key="$2"
@@ -58,7 +179,7 @@ native_prepare_source() {
         cp -R "$source_dir"/. "$destination"/
         rm -rf "$destination/.git"
     else
-        local archive download_dir download actual_sha
+        local archive download_dir download actual_sha lock_file used_fallback=0
         if [ -n "${NATIVE_SOURCE_ARCHIVES_DIR:-}" ]; then
             archive="$NATIVE_SOURCE_ARCHIVES_DIR/${url##*/}"
         else
@@ -66,51 +187,99 @@ native_prepare_source() {
             archive="$download_dir/$key-$expected_sha.tar.gz"
             mkdir -p "$download_dir"
         fi
+        lock_file="${archive}.lock"
+        native_acquire_lock "$lock_file"
         if [ ! -f "$archive" ] || [ "$(native_sha256 "$archive")" != "$expected_sha" ]; then
             case "${NATIVE_OFFLINE:-0}" in
                 1|true|TRUE|yes|YES)
+                    native_release_lock "$lock_file"
                     echo "ERROR: Missing or invalid offline source archive for $key: $archive" >&2
                     exit 1
                     ;;
             esac
             if [ -n "${NATIVE_SOURCE_ARCHIVES_DIR:-}" ]; then
+                native_release_lock "$lock_file"
                 echo "ERROR: Invalid vendored source archive for $key: $archive" >&2
                 exit 1
             fi
-            download="$(mktemp "$download_dir/.$key-$expected_sha.XXXXXX")"
+            download="${archive}.tmp.$$"
+            rm -f "$download"
             echo "==> Downloading $key"
-            # Upstream source hosts fail transiently (osgeo returned 500/502 for hours at
-            # a time), and one 5xx used to kill the whole CI matrix.
-            if ! curl -fsSL --retry 5 --retry-delay 5 --retry-max-time 300 --retry-all-errors \
-                --connect-timeout 30 "$url" -o "$download"; then
+            if native_download "$url" "$download"; then
+                actual_sha="$(native_sha256 "$download")"
+                if [ "$actual_sha" != "$expected_sha" ]; then
+                    rm -f "$download"
+                    native_release_lock "$lock_file"
+                    echo "ERROR: SHA-256 mismatch for $key: expected $expected_sha, got $actual_sha" >&2
+                    exit 1
+                fi
+                mv -f "$download" "$archive"
+            else
                 rm -f "$download"
-                exit 1
+                if native_fallback_github_source "$url" "$destination" "$sentinel" ${tar_extra[@]+"${tar_extra[@]}"}; then
+                    used_fallback=1
+                else
+                    native_release_lock "$lock_file"
+                    exit 1
+                fi
             fi
-            actual_sha="$(native_sha256 "$download")"
+        fi
+        if [ "$used_fallback" -eq 0 ]; then
+            actual_sha="$(native_sha256 "$archive")"
             if [ "$actual_sha" != "$expected_sha" ]; then
-                rm -f "$download"
+                native_release_lock "$lock_file"
                 echo "ERROR: SHA-256 mismatch for $key: expected $expected_sha, got $actual_sha" >&2
                 exit 1
             fi
-            mv -f "$download" "$archive"
+            native_extract_tar "$archive" "$destination" ${tar_extra[@]+"${tar_extra[@]}"}
         fi
-        actual_sha="$(native_sha256 "$archive")"
-        if [ "$actual_sha" != "$expected_sha" ]; then
-            echo "ERROR: SHA-256 mismatch for $key: expected $expected_sha, got $actual_sha" >&2
-            exit 1
-        fi
-        # GNU tar reads a Windows drive path ("D:/...") as a remote host spec; keep it local.
-        # bsdtar (macOS) neither needs nor accepts --force-local.
-        if tar --version 2>/dev/null | grep -q "GNU tar"; then
-            tar --force-local ${tar_extra[@]+"${tar_extra[@]}"} -xzf "$archive" --strip-components=1 -C "$destination"
-        else
-            tar ${tar_extra[@]+"${tar_extra[@]}"} -xzf "$archive" --strip-components=1 -C "$destination"
-        fi
+        native_release_lock "$lock_file"
     fi
 
     if [ ! -e "$destination/$sentinel" ]; then
         echo "ERROR: Invalid $key source; missing $sentinel in $destination" >&2
         exit 1
+    fi
+}
+
+# Checks whether prebuilt native artifacts for all requested ABIs match GALAXY_CI_PREBUILT_HASH
+# and contain every required static library / header file.
+native_all_prebuilts_valid() {
+    local out_root="$1"
+    local expected_hash="${GALAXY_CI_PREBUILT_HASH:-}"
+    [ -n "$expected_hash" ] || return 1
+    shift
+    local -a req_files=()
+    local -a abis=()
+    local parsing_abis=0 item
+    for item in "$@"; do
+        if [ "$item" = "--" ]; then
+            parsing_abis=1
+            continue
+        fi
+        if [ "$parsing_abis" -eq 0 ]; then
+            req_files+=("$item")
+        else
+            abis+=("$item")
+        fi
+    done
+    [ "${#abis[@]}" -gt 0 ] || return 1
+    local abi req
+    for abi in "${abis[@]}"; do
+        local out="$out_root/$abi"
+        [ -f "$out/.prebuilt-hash" ] || return 1
+        [ "$(tr -d '[:space:]' < "$out/.prebuilt-hash")" = "$expected_hash" ] || return 1
+        for req in "${req_files[@]}"; do
+            [ -s "$out/$req" ] || return 1
+        done
+    done
+    return 0
+}
+
+native_mark_prebuilt_valid() {
+    local out="$1"
+    if [ -n "${GALAXY_CI_PREBUILT_HASH:-}" ]; then
+        printf '%s\n' "$GALAXY_CI_PREBUILT_HASH" > "$out/.prebuilt-hash"
     fi
 }
 

@@ -62,23 +62,6 @@ echo "NDK      = $NDK_DIR"
 echo "CMake    = $CMAKE_BIN"
 echo "Out      = $OUT_ROOT"
 
-# --- Source download -------------------------------------------------------------------------
-WORK="$(mktemp -d)"
-trap 'rm -rf "$WORK"' EXIT
-ZLIB_SRC="$WORK/zlib"
-PNG_SRC="$WORK/libpng"
-JPEG_SRC="$WORK/libjpeg-turbo"
-native_set_reproducible_env
-native_prepare_source ZLIB_SOURCE_DIR zlib "$ZLIB_SRC" \
-    "https://github.com/madler/zlib/releases/download/v$ZLIB_VERSION/zlib-$ZLIB_VERSION.tar.gz" \
-    "9a93b2b7dfdac77ceba5a558a580e74667dd6fede4585b91eefb60f03b72df23" CMakeLists.txt
-native_prepare_source LIBPNG_SOURCE_DIR libpng "$PNG_SRC" \
-    "https://download.sourceforge.net/libpng/libpng-$LIBPNG_VERSION.tar.gz" \
-    "8c25a7792099a0089fa1cc76c94260d0bb3f1ec52b93671b572f8bb61577b732" CMakeLists.txt
-native_prepare_source LIBJPEG_TURBO_SOURCE_DIR libjpeg-turbo "$JPEG_SRC" \
-    "https://github.com/libjpeg-turbo/libjpeg-turbo/releases/download/$LIBJPEGTURBO_VERSION/libjpeg-turbo-$LIBJPEGTURBO_VERSION.tar.gz" \
-    "99130559e7d62e8d695f2c0eaeef912c5828d5b84a0537dcb24c9678c9d5b76b" CMakeLists.txt
-
 build_abi() {
     local ABI="$1"
     echo "================================================================"
@@ -136,6 +119,7 @@ build_abi() {
     cp -f "$STAGE"/include/png*.h "$OUT/include/" 2>/dev/null || true
     cp -f "$STAGE/include/zlib.h" "$STAGE/include/zconf.h" "$OUT/include/" 2>/dev/null || true
     native_normalize_archives "$OUT/lib/"*.a
+    native_mark_prebuilt_valid "$OUT"
     echo "==> Installed $ABI: $(ls -1 "$OUT/lib")"
 }
 
@@ -161,6 +145,28 @@ else
     done
 fi
 if [ "${#ABIS[@]}" -eq 0 ]; then add_abi "arm64-v8a"; fi
+
+if native_all_prebuilts_valid "$OUT_ROOT" "lib/libz.a" "lib/libjpeg.a" "lib/libpng.a" "include/jpeglib.h" -- "${ABIS[@]}"; then
+    echo "PASS: Using cached prebuilt imgcodec native libs for ${ABIS[*]}"
+    exit 0
+fi
+
+# --- Source download -------------------------------------------------------------------------
+WORK="$(mktemp -d)"
+trap 'rm -rf "$WORK"' EXIT
+ZLIB_SRC="$WORK/zlib"
+PNG_SRC="$WORK/libpng"
+JPEG_SRC="$WORK/libjpeg-turbo"
+native_set_reproducible_env
+native_prepare_source ZLIB_SOURCE_DIR zlib "$ZLIB_SRC" \
+    "https://github.com/madler/zlib/releases/download/v$ZLIB_VERSION/zlib-$ZLIB_VERSION.tar.gz" \
+    "9a93b2b7dfdac77ceba5a558a580e74667dd6fede4585b91eefb60f03b72df23" CMakeLists.txt
+native_prepare_source LIBPNG_SOURCE_DIR libpng "$PNG_SRC" \
+    "https://download.sourceforge.net/libpng/libpng-$LIBPNG_VERSION.tar.gz" \
+    "8c25a7792099a0089fa1cc76c94260d0bb3f1ec52b93671b572f8bb61577b732" CMakeLists.txt
+native_prepare_source LIBJPEG_TURBO_SOURCE_DIR libjpeg-turbo "$JPEG_SRC" \
+    "https://github.com/libjpeg-turbo/libjpeg-turbo/releases/download/$LIBJPEGTURBO_VERSION/libjpeg-turbo-$LIBJPEGTURBO_VERSION.tar.gz" \
+    "99130559e7d62e8d695f2c0eaeef912c5828d5b84a0537dcb24c9678c9d5b76b" CMakeLists.txt
 
 for abi in "${ABIS[@]}"; do
     build_abi "$abi"

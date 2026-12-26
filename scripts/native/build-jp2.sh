@@ -39,17 +39,6 @@ if [ -z "$CMAKE_BIN" ]; then
     exit 1
 fi
 
-WORK="$(mktemp -d)"
-trap 'rm -rf "$WORK"' EXIT
-JP2_SRC="$WORK/JP2ForAndroid"
-native_set_reproducible_env
-native_prepare_source JP2FORANDROID_SOURCE_DIR JP2ForAndroid "$JP2_SRC" \
-    "https://github.com/Tgo1014/JP2ForAndroid/archive/$JP2FORANDROID_REVISION.tar.gz" \
-    "2abe83a246f927aaadce12d78b52fe81ad28d61cf19ff351679b5c8d074e50b9" library/CMakeLists.txt
-sed 's/^[[:space:]]*SHARED[[:space:]]*$/             STATIC/' \
-    "$JP2_SRC/library/CMakeLists.txt" > "$JP2_SRC/library/CMakeLists.txt.static"
-mv "$JP2_SRC/library/CMakeLists.txt.static" "$JP2_SRC/library/CMakeLists.txt"
-
 build_abi() {
     local ABI="$1"
     local BUILD="$WORK/build-$ABI"
@@ -73,6 +62,7 @@ build_abi() {
         exit 1
     fi
     native_normalize_archives "$OUT/lib/libopenjpeg.a"
+    native_mark_prebuilt_valid "$OUT"
 }
 
 declare -a ABIS=()
@@ -101,6 +91,22 @@ fi
 if [ "${#ABIS[@]}" -eq 0 ]; then
     add_abi "arm64-v8a"
 fi
+
+if native_all_prebuilts_valid "$OUT_ROOT" "lib/libopenjpeg.a" -- "${ABIS[@]}"; then
+    echo "PASS: Using cached prebuilt jp2codec native libs for ${ABIS[*]}"
+    exit 0
+fi
+
+WORK="$(mktemp -d)"
+trap 'rm -rf "$WORK"' EXIT
+JP2_SRC="$WORK/JP2ForAndroid"
+native_set_reproducible_env
+native_prepare_source JP2FORANDROID_SOURCE_DIR JP2ForAndroid "$JP2_SRC" \
+    "https://github.com/Tgo1014/JP2ForAndroid/archive/$JP2FORANDROID_REVISION.tar.gz" \
+    "2abe83a246f927aaadce12d78b52fe81ad28d61cf19ff351679b5c8d074e50b9" library/CMakeLists.txt
+sed 's/^[[:space:]]*SHARED[[:space:]]*$/             STATIC/' \
+    "$JP2_SRC/library/CMakeLists.txt" > "$JP2_SRC/library/CMakeLists.txt.static"
+mv "$JP2_SRC/library/CMakeLists.txt.static" "$JP2_SRC/library/CMakeLists.txt"
 
 for ABI in "${ABIS[@]}"; do
     build_abi "$ABI"
