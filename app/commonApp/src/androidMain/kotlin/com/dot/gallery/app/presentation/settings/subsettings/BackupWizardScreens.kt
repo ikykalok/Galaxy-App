@@ -162,7 +162,7 @@ fun SettingsBackupExportScreen(navigateUp: () -> Unit) {
 
     fun backupFileName(protected: Boolean): String {
         val ext = if (protected) "rfbk" else "zip"
-        return "refra-backup-${SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())}.$ext"
+        return "galaxy-backup-${SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())}.$ext"
     }
 
     fun launchSaf() {

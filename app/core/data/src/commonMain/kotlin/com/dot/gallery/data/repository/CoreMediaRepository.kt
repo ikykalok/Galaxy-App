@@ -35,6 +35,7 @@ import com.dot.gallery.domain.model.PinnedAlbum
 import com.dot.gallery.domain.model.TimelineSettings
 import com.dot.gallery.domain.model.Vault
 import com.dot.gallery.domain.util.MediaOrder
+import com.dot.gallery.domain.util.VaultRestoreResult
 import com.dot.gallery.domain.model.AllowedMedia
 import kotlinx.coroutines.flow.Flow
 import com.dot.gallery.core.util.or
@@ -193,7 +194,7 @@ interface CoreMediaRepository {
 
     suspend fun <T: Media> addMedia(vault: Vault, media: T): Boolean
 
-    suspend fun <T: Media> restoreMedia(vault: Vault, media: T): Boolean
+    suspend fun <T: Media> restoreMedia(vault: Vault, media: T): VaultRestoreResult
 
     suspend fun <T: Media> transferMedia(sourceVault: Vault, targetVault: Vault, media: T, copy: Boolean): Boolean
 
@@ -269,7 +270,10 @@ interface CoreMediaRepository {
     suspend fun getMediaIdsInCategoryAsync(categoryId: Long): List<Long>
     fun getCategoriesForMedia(mediaId: Long): Flow<List<Category>>
     suspend fun addMediaToCategory(mediaId: Long, categoryId: Long, similarity: Float = 1f, isManual: Boolean = true)
+    /** Removes [mediaId] from [categoryId] and records the removal as a negative label. */
     suspend fun removeMediaFromCategory(mediaId: Long, categoryId: Long)
+    /** Drops the removals of [mediaIds] from [categoryId], for media that become reference photos. */
+    suspend fun clearCategoryExclusions(categoryId: Long, mediaIds: List<Long>)
     fun getMediaCountInCategory(categoryId: Long): Flow<Int>
     fun getThumbnailMediaIdForCategory(categoryId: Long): Flow<Long?>
     

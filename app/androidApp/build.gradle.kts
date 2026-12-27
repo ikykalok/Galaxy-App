@@ -34,10 +34,12 @@ val abiVersionCodes = mapOf(
     "x86" to 1,
     "universal" to 0
 )
-val pinnedNdkVersion = Properties().run {
-    rootProject.file("gradle.properties").inputStream().use { load(it) }
-    getProperty("refra.ndkVersion") ?: error("Missing refra.ndkVersion in gradle.properties")
-}
+val pinnedNdkVersion = providers.gradleProperty("refra.ndkVersion").orNull
+    ?.takeIf { it.isNotBlank() }
+    ?: Properties().run {
+        rootProject.file("gradle.properties").inputStream().use { load(it) }
+        getProperty("refra.ndkVersion") ?: error("Missing refra.ndkVersion in gradle.properties")
+    }
 
 apkVersioning {
     flavorVersionCodes.set(abiVersionCodes)
@@ -64,7 +66,8 @@ val nativeStacks = listOf(
     Triple("HeifEncode", "build-heif-encode.sh", "heifenc"),
     Triple("Libraw", "build-libraw.sh", "rawcodec"),
     Triple("Jp2", "build-jp2.sh", "jp2codec"),
-    Triple("Zxing", "build-zxing.sh", "zxingcpp")
+    Triple("Zxing", "build-zxing.sh", "zxingcpp"),
+    Triple("Jxl", "build-jxl.sh", "jxlcodec")
 )
 val nativeAbiTaskSuffixes = mapOf(
     "arm64-v8a" to "Arm64V8a",
@@ -84,7 +87,11 @@ val nativeSourceOverrides = listOf(
     "LIBRAW_SOURCE_DIR",
     "LIBTIFF_SOURCE_DIR",
     "JP2FORANDROID_SOURCE_DIR",
-    "ZXING_CPP_SOURCE_DIR"
+    "ZXING_CPP_SOURCE_DIR",
+    "LIBJXL_SOURCE_DIR",
+    "LIBJXL_BROTLI_SOURCE_DIR",
+    "LIBJXL_HIGHWAY_SOURCE_DIR",
+    "LIBJXL_SKCMS_SOURCE_DIR"
 )
 // On Windows a bare "bash" resolves to C:\Windows\System32\bash.exe (the WSL launcher),
 // which cannot open a script at a Windows path. Prefer a real POSIX shell, and let
@@ -126,6 +133,7 @@ val nativeTasksByAbi = nativeAbiTaskSuffixes.mapValues { (abi, suffix) ->
             inputs.file(script)
             inputs.file(nativeCommonScript)
             inputs.file(rootProject.file("gradle.properties"))
+            rootProject.file("scripts/native/patches/$outputName").takeIf { it.isDirectory }?.let { inputs.dir(it) }
             inputs.property("ndkVersion", pinnedNdkVersion)
             inputs.property("nativeSourceMode", "download")
             outputs.dir(file("src/main/cpp/$outputName/$abi"))
@@ -154,7 +162,7 @@ tasks.configureEach {
         name.contains("Lint", ignoreCase = true)
     if (mergesAssets || readsMlAssets) {
         dependsOn(copySegmentModelsTask)
-        // Reassemble any split large models (e.g. arcface.onnx) into the ml-models
+        // Reassemble any split large models (e.g. model_q4.onnx_data) into the ml-models
         // asset dir before the APK asset merge reads it.
         dependsOn(":app:ml-models-pack:assembleModels")
     }
@@ -207,8 +215,8 @@ android {
         applicationId = "com.ikykalok.Galaxy"
         minSdk = 29
         targetSdk = 37
-        versionCode = 9
-        versionName = "1.0.8"
+        versionCode = 10
+        versionName = "1.0.9"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -280,11 +288,9 @@ android {
             buildConfigField("Boolean", "ENABLE_INDEXING", "false")
             buildConfigField("Boolean", "ALLOW_INSECURE_TLS", "true")
             if (releaseSigningAvailable) {
-                if (releaseSigningAvailable) {
                 signingConfig = signingConfigs.getByName("release")
             } else {
                 logger.warn("Release signing credentials not found; set KEYSTORE_* env vars or keystore.properties.")
-            }
             }
         }
         getByName("release") {

@@ -2,7 +2,7 @@
 <resources>
     <string name="settings_title">Settings</string>
     <string name="settings_appearance">Appearance</string>
-    <string name="settings_appearance_summary">Theme, colors and navigation bar</string>
+    <string name="settings_appearance_summary">Theme, colors, app icon and navigation bar</string>
     <string name="settings_timeline_albums">Timeline &amp; albums</string>
     <string name="settings_timeline_albums_summary">Layout, grouping, albums and selection</string>
     <string name="settings_media_viewer">Media viewer</string>
@@ -23,7 +23,7 @@
     <string name="ai_category">Smart features</string>
     <string name="ai_category_summary">Search, categories, people and on-device models</string>
     <string name="help_title">Help</string>
-    <string name="help_summary">Tutorials and tips</string>
+    <string name="help_summary">Tutorials, tips and what's new</string>
     <string name="dev_menu_title">Developer</string>
     <string name="dev_menu_summary">Logs, diagnostics and bug reports</string>
     <string name="security_private_folder">Private folder</string>
@@ -311,14 +311,16 @@
     <string name="ai_models_group_cutout_title">Subject Cutout</string>
     <string name="ai_models_group_cutout_desc">MobileSAM models that isolate subjects in the media viewer.</string>
     <string name="ai_models_group_face_detect_title">Face Detection</string>
-    <string name="ai_models_group_face_detect_desc">UltraFace RFB-320, a lightweight face detector that powers the editor's automatic "Blur faces" action.</string>
+    <string name="ai_models_group_face_detect_desc">YuNet, a lightweight face detector that also finds eye, nose and mouth positions. Powers People and the editor's automatic "Blur faces" action.</string>
     <string name="ai_models_group_face_recognition_title">Face Recognition (People)</string>
-    <string name="ai_models_group_face_recognition_desc">ArcFace face-embedding model that groups the same person across your photos, fully on-device. Requires Face Detection.</string>
-    <string name="ai_models_source_clip_url">github.com/IacobIonut01/ReFra · ml-models</string>
+    <string name="ai_models_group_face_recognition_desc">SFace (8-bit) face-embedding model that groups the same person across your photos, fully on-device. Requires Face Detection.</string>
+    <string name="ai_models_group_face_recognition_accurate_title">Face Recognition, Accurate</string>
+    <string name="ai_models_group_face_recognition_accurate_desc">Full-precision SFace model used by the Accurate face grouping tier. Requires Face Detection.</string>
+    <string name="ai_models_source_clip_url">github.com/IacobIonut01/Galaxy · ml-models</string>
     <string name="ai_models_source_eg2_url">huggingface.co/onnx-community/embeddinggemma-2-ONNX</string>
     <string name="ai_models_source_cutout_url">huggingface.co/Acly/MobileSAM</string>
-    <string name="ai_models_source_face_detect_url">github.com/onnx/models · UltraFace</string>
-    <string name="ai_models_source_face_recognition_url">huggingface.co/garavv/arcface-onnx</string>
+    <string name="ai_models_source_face_detect_url">huggingface.co/opencv · YuNet</string>
+    <string name="ai_models_source_face_recognition_url">huggingface.co/opencv · SFace</string>
     <string name="ai_models_source">Source</string>
     <string name="ai_models_files">Model Files</string>
     <string name="ai_models_cancel_download">Cancel download</string>
@@ -335,7 +337,6 @@
     <string name="hub_models_ready_label">models ready</string>
     <string name="hub_storage_label">on this device</string>
     <string name="hub_features">Features</string>
-    <string name="hub_privacy">Models run only on this device. Your photos, faces and searches never leave it.</string>
     <string name="feature_faces_title">Face grouping</string>
     <string name="feature_faces_summary">Find and name the people in your photos</string>
     <string name="feature_search_title">Smart search</string>
@@ -369,12 +370,10 @@
     <string name="option_charging_summary">Background scans for People and search wait for the charger</string>
     <string name="option_hidden_title">Skip hidden albums</string>
     <string name="option_hidden_summary">Hidden albums stay out of People and search. Locked albums are never scanned.</string>
-    <string name="face_tier_standard_title">Standard</string>
-    <string name="face_tier_standard_desc">UltraFace and ArcFace. Works well for most libraries.</string>
-    <string name="face_tier_fast_title">Fast</string>
-    <string name="face_tier_fast_desc">YOLOv8-Face nano and MobileFaceNet. Lightest on battery and storage.</string>
+    <string name="face_tier_balanced_title">Balanced</string>
+    <string name="face_tier_balanced_desc">YuNet and SFace. Fast, small and accurate for most libraries.</string>
     <string name="face_tier_accurate_title">Accurate</string>
-    <string name="face_tier_accurate_desc">SCRFD and ArcFace. Better with small and side-on faces, fewer wrong matches.</string>
+    <string name="face_tier_accurate_desc">Scans photos at higher resolution to find smaller faces and uses a full-precision SFace model. Larger download, slower scans.</string>
     <string name="face_tier_selected_download">Selected · %1$s to download</string>
     <string name="face_tier_download">%1$s download</string>
     <string name="cta_faces">Download &amp; start grouping (%1$s)</string>
@@ -572,6 +571,8 @@
     <string name="gestures_swipe_dismiss_title">Swipe down to close</string>
     <string name="gestures_swipe_dismiss_summary">Drag a photo or video down to return to the grid</string>
     <string name="video_playback">Video Playback</string>
+    <string name="video_playback_options_title">Video playback options</string>
+    <string name="video_playback_options_summary">Auto-play, looping, HDR and more</string>
     <string name="video_surface_rebind">Fix black video on hide</string>
     <string name="video_surface_rebind_description">On some devices the video can turn black when you hide or show the playback controls, even though the audio keeps playing. This re-binds the video surface on each change to keep it visible. Enabled by default on devices where the issue is known to occur.</string>
     <string name="video_surface_rebind_summary">Refresh the video surface when hiding or showing the controls</string>
@@ -816,6 +817,7 @@
     </plurals>
     <string name="backup_hub_last_backup_on">Last backup %1$s</string>
     <string name="backup_hub_restore_short">Restore</string>
+    <string name="backup_hub_backup_short">Backup</string>
     <string name="backup_hub_sections_saved">sections saved</string>
     <string name="backup_hub_backup_size">backup size</string>
     <string name="backup_hub_health_description">Keeps the library database tidy when photos are deleted outside Galaxy.</string>
@@ -861,13 +863,10 @@
     <string name="month_highlights_summary">Open each month with a card of its best photos</string>
     <string name="month_highlights_description">Each month in the timeline opens with its best photos, how many photos and videos it holds and where they were taken. Highlights are picked on this device: favorites first, then the largest photos, spread across different days. Months with fewer than 12 items keep the plain header with a line of counts. Long-press a card to select the whole month.</string>
     <string name="month_recaps_title">Play month recaps</string>
-    <string name="month_recaps_summary">Show a play button that starts a slideshow from the month</string>
+    <string name="month_recaps_summary">Show a play button that opens the month's recap</string>
     <string name="header_places_title">Show places</string>
     <string name="header_places_summary">Name where the photos in each header were taken</string>
     <string name="header_places_description">Day headers and month cards name the city where most of their photos were taken. Tap the place to see every photo taken there. Places come from the location data the app reads from your photos.</string>
-    <string name="floating_date_label_title">Floating date label</string>
-    <string name="floating_date_label_summary">Keep the date at the top while you scroll</string>
-    <string name="floating_date_label_description">While you scroll, the date you are in floats at the top of the timeline. Tap it to see every month and jump to one; pinching out past the smallest grid opens the same view. Turned off, the date shows as a plain sticky header.</string>
     <!-- Codes in photos -->
     <string name="code_scan_header">Codes in photos</string>
     <string name="code_scan_title">Read QR codes and barcodes</string>
@@ -977,6 +976,7 @@
     <string name="ocr_pack_english_summary">Smaller and more accurate for English-only text</string>
     <string name="ocr_pack_tuned_summary">Tuned for these languages</string>
     <string name="ocr_text_finder">Text finder, shared by every pack</string>
+    <string name="ocr_text_direction">Text direction, shared by every pack</string>
     <string name="ocr_verify_summary">%1$d added · %2$d not used</string>
     <string name="ocr_verify_ready">%1$s is ready to use.</string>
     <string name="ocr_verify_added">%1$s · added</string>

@@ -10,9 +10,9 @@ import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.database.ContentObserver
+import android.database.sqlite.SQLiteFullException
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.graphics.ImageDecoder
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import android.location.Geocoder
@@ -34,6 +34,7 @@ import com.dot.gallery.cloud.util.CloudMediaDownloadHook
 import com.dot.gallery.core.presentation.components.util.hasMediaAccess
 import com.dot.gallery.core.util.SdkCompat
 import com.dot.gallery.core.Resource
+import com.dot.gallery.core.decoder.MediaBitmapDecoder
 import com.dot.gallery.core.decoder.format.ImageReencoder
 import com.dot.gallery.core.metadata.MetadataCategory
 import com.dot.gallery.core.metadata.MetadataSaveMode
@@ -43,6 +44,7 @@ import com.dot.gallery.core.metadata.SanitizationResult
 import com.dot.gallery.core.util.MediaStoreBuckets
 import com.dot.gallery.core.util.ext.captureDateMillis
 import com.dot.gallery.core.util.ext.copyToCancellable
+import com.dot.gallery.core.util.spacedBy
 import com.dot.gallery.core.util.ext.isSupportedFormatForSavingAttributes
 import com.dot.gallery.core.util.ext.isVerifiedMediaCopy
 import com.dot.gallery.core.util.ext.mapAsResource
@@ -178,6 +180,8 @@ import com.dot.gallery.data.entity.applyTo
 import com.dot.gallery.domain.util.MediaStoreWriteCollection
 import com.dot.gallery.domain.util.mediaStoreWriteCollection
 import com.dot.gallery.domain.util.resolveMediaStoreVolume
+import com.dot.gallery.domain.util.VaultRestoreResult
+import com.dot.gallery.domain.util.hasRoomToRestore
 import com.dot.gallery.domain.util.vaultRestoreRelativePath
 import com.dot.gallery.domain.util.isRawFile
 import com.dot.gallery.data.entity.metadataParsingPolicy
@@ -186,6 +190,7 @@ import com.dot.gallery.domain.util.asUriMedia
 import com.dot.gallery.data.entity.toMediaMetadata
 import com.dot.gallery.domain.util.mediaStoreVolumeName
 import com.dot.gallery.core.logging.printError
+import com.dot.gallery.core.logging.printWarn
 import com.dot.gallery.core.logging.printWarning
 
 
@@ -250,6 +255,7 @@ class MediaRepositoryImpl(
         startupGate.awaitFirstContent()
         emitAll(
             database.getMediaCaptureTimeDao().observeAll()
+                .spacedBy(CAPTURE_TIME_INDEX_PERIOD_MILLIS)
                 .map { entries -> entries.associateBy(MediaCaptureTimeEntity::mediaId) }
         )
     }.distinctUntilChanged()
@@ -1034,11 +1040,8 @@ class MediaRepositoryImpl(
             capability == CaptureDateEditCapability.UNSUPPORTED
         ) return@withContext CaptureDateEditResult.Failed("Dated copy is unavailable")
 
-        val bitmap = runCatching {
-            ImageDecoder.decodeBitmap(ImageDecoder.createSource(contentResolver, local.uri)) { decoder, _, _ ->
-                decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
-            }
-        }.getOrNull() ?: return@withContext CaptureDateEditResult.Failed("Unable to decode a dated copy")
+        val bitmap = MediaBitmapDecoder.decodeFullResolution(context, local.uri, local.mimeType, local.label)
+            ?: return@withContext CaptureDateEditResult.Failed("Unable to decode a dated copy")
         val baseName = local.label.substringBeforeLast('.', local.label)
         val targetUri = try {
             contentResolver.saveImageEncoded(
@@ -1247,13 +1250,28 @@ class MediaRepositoryImpl(
             }
         }
 
-    override suspend fun <T : Media> restoreMedia(vault: Vault, media: T): Boolean =
+    override suspend fun <T : Media> restoreMedia(vault: Vault, media: T): VaultRestoreResult =
         withContext(Dispatchers.IO) {
             with(keychainHolder) {
                 checkVaultFolder(vault)
                 return@withContext try {
                     val encFile = vault.mediaFile(media.id)
-                    val restored: Boolean
+                    val availableBytes = minOf(
+                        context.filesDir.usableSpace,
+                        Environment.getExternalStorageDirectory().usableSpace
+                    )
+                    if (!hasRoomToRestore(encFile.length(), availableBytes)) {
+                        printWarn(
+                            TAG,
+                            "Not enough free storage to restore file: ${media.label}",
+                            ctx = mapOf(
+                                "requiredBytes" to encFile.length().toString(),
+                                "availableBytes" to availableBytes.toString()
+                            )
+                        )
+                        return@withContext VaultRestoreResult.OUT_OF_STORAGE
+                    }
+                    val restoredUri: Uri?
                     val restoreDir = vaultRestoreRelativePath(
                         mimeType = media.mimeType,
                         originalRelativePath = media.relativePath,
@@ -1261,13 +1279,13 @@ class MediaRepositoryImpl(
                     )
                     if (isPortableFile(encFile)) {
                         // Portable format: stream-decrypt directly to MediaStore
-                        restored = if (media.isRawFile) {
+                        restoredUri = if (media.isRawFile) {
                             contentResolver.saveRawStream(
                                 writeBlock = { out -> decryptPortableStream(vault, encFile, out) },
                                 displayName = media.label,
                                 mimeType = media.mimeType,
                                 relativePath = restoreDir
-                            ) != null
+                            )
                         } else if (media.isImage) {
                             // Images need bitmap decode/re-encode for format compatibility
                             contentResolver.saveRawStream(
@@ -1275,25 +1293,25 @@ class MediaRepositoryImpl(
                                 displayName = media.label,
                                 mimeType = media.mimeType,
                                 relativePath = restoreDir
-                            ) != null
+                            )
                         } else {
                             contentResolver.saveVideoStream(
                                 writeBlock = { out -> decryptPortableStream(vault, encFile, out) },
                                 displayName = media.label,
                                 mimeType = media.compatibleMimeType(),
                                 relativePath = restoreDir
-                            ) != null
+                            )
                         }
                     } else {
                         // Legacy format: in-memory decryption (only for old small files)
                         val encryptedMedia = encFile.decryptKotlin<EncryptedMedia>()
-                        restored = if (media.isRawFile) {
+                        restoredUri = if (media.isRawFile) {
                             contentResolver.saveRawImage(
                                 data = encryptedMedia.bytes,
                                 displayName = media.label,
                                 mimeType = media.mimeType,
                                 relativePath = restoreDir
-                            ) != null
+                            )
                         } else if (media.isImage) {
                             contentResolver.saveImage(
                                 bitmap = BitmapFactory.decodeByteArray(
@@ -1305,25 +1323,36 @@ class MediaRepositoryImpl(
                                 mimeType = media.compatibleMimeType(),
                                 format = media.compatibleBitmapFormat(),
                                 relativePath = restoreDir
-                            ) != null
+                            )
                         } else {
                             contentResolver.saveVideo(
                                 data = encryptedMedia.bytes,
                                 displayName = media.label,
                                 mimeType = media.compatibleMimeType(),
                                 relativePath = restoreDir
-                            ) != null
+                            )
                         }
                     }
-                    val deleted = if (restored) encFile.delete() else false
-                    if (deleted) {
-                        database.getVaultDao()
-                            .deleteMediaFromVault(vault.uuid, media.id)
+                    if (restoredUri == null) return@withContext VaultRestoreResult.FAILED
+                    try {
+                        database.getVaultDao().deleteMediaFromVault(vault.uuid, media.id)
+                    } catch (e: Exception) {
+                        runCatching { contentResolver.delete(restoredUri, null, null) }
+                            .onFailure { printError(TAG, "Failed to remove restored copy: ${media.label}", it) }
+                        throw e
                     }
-                    restored && deleted
+                    if (!encFile.delete()) {
+                        printWarn(TAG, "Restored file but could not delete its encrypted copy: ${media.label}")
+                    }
+                    VaultRestoreResult.RESTORED
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: SQLiteFullException) {
+                    printError(TAG, "Out of storage while restoring file: ${media.label}", e)
+                    VaultRestoreResult.OUT_OF_STORAGE
                 } catch (e: Exception) {
                     printError(TAG, "Failed to restore file: ${media.label}", e)
-                    false
+                    VaultRestoreResult.FAILED
                 }
             }
         }
@@ -1548,8 +1577,8 @@ class MediaRepositoryImpl(
 
     override suspend fun restoreVault(vault: Vault) {
         val media = database.getVaultDao().getMediaFromVault(vault.uuid).firstOrNull()
-        media?.forEach {
-            restoreMedia(vault, it)
+        for (item in media.orEmpty()) {
+            if (restoreMedia(vault, item) == VaultRestoreResult.OUT_OF_STORAGE) break
         }
     }
 
@@ -1667,17 +1696,23 @@ class MediaRepositoryImpl(
         categoryId: Long,
         similarity: Float,
         isManual: Boolean
-    ) = categoryDao.insertMediaCategory(
-        MediaCategory(
+    ) {
+        val mediaCategory = MediaCategory(
             mediaId = mediaId,
             categoryId = categoryId,
             similarityScore = similarity,
             isManuallyAdded = isManual
         )
-    )
+        if (isManual) categoryDao.addManualMediaCategory(mediaCategory)
+        else categoryDao.insertMediaCategory(mediaCategory)
+    }
 
     override suspend fun removeMediaFromCategory(mediaId: Long, categoryId: Long) =
-        categoryDao.removeMediaFromCategory(mediaId, categoryId)
+        categoryDao.excludeMediaFromCategory(categoryId, mediaId)
+
+    override suspend fun clearCategoryExclusions(categoryId: Long, mediaIds: List<Long>) {
+        mediaIds.forEach { categoryDao.deleteExclusion(categoryId, it) }
+    }
 
     override fun getMediaCountInCategory(categoryId: Long): Flow<Int> =
         categoryDao.getMediaCountInCategory(categoryId)
@@ -2103,6 +2138,7 @@ class MediaRepositoryImpl(
         private const val TAG = "vault.media"
         private const val SQLITE_BIND_CHUNK_SIZE = 900
         private const val STARTUP_MEDIA_LIMIT = 250
+        private const val CAPTURE_TIME_INDEX_PERIOD_MILLIS = 3_000L
         private const val CATEGORY_THUMBNAIL_MAX_IDS = 100
 
         private fun relativePath(newPath: String) = ContentValues().apply {

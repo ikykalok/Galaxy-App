@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="editor_photo_activity_label">ReFra photo editor</string>
-    <string name="editor_video_activity_label">ReFra video editor</string>
+    <string name="editor_photo_activity_label">Galaxy photo editor</string>
+    <string name="editor_video_activity_label">Galaxy video editor</string>
 </resources>

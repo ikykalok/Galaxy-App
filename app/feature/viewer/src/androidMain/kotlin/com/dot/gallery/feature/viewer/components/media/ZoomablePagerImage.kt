@@ -8,8 +8,11 @@ package com.dot.gallery.feature.viewer.components.media
 import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
@@ -54,6 +57,7 @@ import com.dot.gallery.feature.viewer.insight.TextOverlay
 import com.dot.gallery.feature.viewer.insight.TextSelection
 import com.dot.gallery.feature.viewer.insight.lineAtScreen
 import com.dot.gallery.feature.viewer.insight.nearestLineAtScreen
+import com.dot.gallery.feature.viewer.insight.nearestUnitAtScreen
 import com.dot.gallery.feature.viewer.insight.selectionHandleAt
 import com.dot.gallery.feature.viewer.insight.hitTestCodes
 import com.dot.gallery.feature.viewer.insight.insightKey
@@ -91,6 +95,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -775,7 +780,7 @@ fun <T : Media> ZoomablePagerImage(
         LaunchedEffect(zoomState.subsampling, media, cloudSubsamplingMode) {
             when (cloudSubsamplingMode) {
                 CloudSubsamplingMode.JXL -> zoomState.subsampling.setRegionDecoders(
-                    listOf(JxlRegionDecoder.Factory())
+                    listOf(JxlRegionDecoder.Factory(context))
                 )
                 CloudSubsamplingMode.CUSTOM -> zoomState.subsampling.setRegionDecoders(
                     listOfNotNull(customRegionFactory)
@@ -795,7 +800,7 @@ fun <T : Media> ZoomablePagerImage(
             zoomState.setSubsamplingImage(media.asSubsamplingImage(context))
         }
         LaunchedEffect(zoomState.subsampling, media) {
-            zoomState.subsampling.setRegionDecoders(listOf(JxlRegionDecoder.Factory()))
+            zoomState.subsampling.setRegionDecoders(listOf(JxlRegionDecoder.Factory(context)))
         }
     } else if (customRegionFactory != null) {
         // PSD/JP2/TIFF/SVG: no native BitmapRegionDecoder support, so subsample via a
@@ -844,12 +849,22 @@ fun <T : Media> ZoomablePagerImage(
                 val handleDrag = textHandleRef[0](down.position)
                 if (handleDrag != null) {
                     down.consume()
+                    var dragging = false
+                    var released: PointerInputChange = down
                     while (true) {
                         val event = awaitPointerEvent(PointerEventPass.Initial)
-                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                        if (!dragging && event.changes.count { it.pressed } > 1) return@awaitEachGesture
+                        val change = event.changes.firstOrNull { it.id == down.id } ?: return@awaitEachGesture
                         change.consume()
+                        released = change
+                        if (!dragging && (change.position - down.position).getDistance() > viewConfiguration.touchSlop) {
+                            dragging = true
+                        }
                         if (!change.pressed) break
-                        handleDrag(change.position)
+                        if (dragging) handleDrag(change.position)
+                    }
+                    if (!dragging && released.uptimeMillis - down.uptimeMillis < viewConfiguration.longPressTimeoutMillis) {
+                        textTapRef[0](released.position)
                     }
                     return@awaitEachGesture
                 }
@@ -1006,13 +1021,16 @@ fun <T : Media> ZoomablePagerImage(
     val pageInsightKey = remember(media) { insightKey(media) }
     val insightState = insightController?.state?.collectAsState()
     val insightSnapshot = insightState?.value
-    val codes = remember(insightSnapshot, isSelected, pageInsightKey) {
+    val codesRaw = remember(insightSnapshot, isSelected, pageInsightKey) {
         if (insightSnapshot == null || !isSelected || insightSnapshot.key != pageInsightKey) {
             emptyList()
         } else {
             insightSnapshot.insights.filterIsInstance<CodeInsight>()
         }
     }
+    // Swiped away: the brackets fade out below, but the codes stop answering taps and the sheet.
+    val codeDismissed = insightSnapshot != null && insightSnapshot.key == pageInsightKey && insightSnapshot.dismissed
+    val codes = if (codeDismissed) emptyList() else codesRaw
     val showCodes = codesInteractive(
         hasCodes = codes.isNotEmpty(),
         chromeVisible = chromeVisible,
@@ -1040,7 +1058,8 @@ fun <T : Media> ZoomablePagerImage(
         else textSnapshot.insights.filterIsInstance<TextInsight>().firstOrNull()
     }
     val pageSelection = textHolder?.selection?.takeIf { isSelected && textHolder.insight == pageText && pageText != null }
-    val showText = pageText != null && !cutoutState.isActive && !cutoutState.isProcessing
+    val textDismissed = textSnapshot != null && textSnapshot.key == pageInsightKey && textSnapshot.dismissed
+    val showText = pageText != null && !textDismissed && !cutoutState.isActive && !cutoutState.isProcessing
     textTapRef[0] = { offset ->
         val insight = pageText
         if (insight == null || textHolder == null || !showText) {
@@ -1049,11 +1068,16 @@ fun <T : Media> ZoomablePagerImage(
             val line = insight.lineAtScreen(zoomState.zoomable, offset)
             when {
                 pageSelection != null -> {
-                    if (line >= 0) textHolder.update(TextSelection.single(line))
+                    if (line >= 0) {
+                        val single = TextSelection.single(insight.nearestUnitAtScreen(zoomState.zoomable, offset, line))
+                        textHolder.update(
+                            if (pageSelection == single) TextSelection.line(insight, line) ?: single else single
+                        )
+                    }
                     true
                 }
                 line >= 0 -> {
-                    textHolder.start(insight, TextSelection.single(line))
+                    textHolder.start(insight, TextSelection.single(insight.nearestUnitAtScreen(zoomState.zoomable, offset, line)))
                     true
                 }
                 else -> false
@@ -1067,7 +1091,8 @@ fun <T : Media> ZoomablePagerImage(
             ?: return@handle null
         val drag: (Offset) -> Unit = { position ->
             val current = textHolder?.selection ?: selection
-            val index = insight.nearestLineAtScreen(zoomState.zoomable, position)
+            val line = insight.nearestLineAtScreen(zoomState.zoomable, position)
+            val index = insight.nearestUnitAtScreen(zoomState.zoomable, position, line)
             textHolder?.update(if (start) current.withStart(index) else current.withEnd(index))
         }
         drag
@@ -1268,19 +1293,21 @@ fun <T : Media> ZoomablePagerImage(
             translationY = swipeOffsetY.toFloat()
         )
 
-        if (showText) {
-            TextOverlay(
-                insight = pageText!!,
-                zoomable = zoomState.zoomable,
-                selection = pageSelection,
-                animationsEnabled = animationsEnabled,
-                translationY = { swipeOffsetY.toFloat() },
-                onSelectionChange = { textHolder?.update(it) },
-            )
+        AnimatedVisibility(visible = showText, enter = fadeIn(), exit = fadeOut()) {
+            pageText?.let { insight ->
+                TextOverlay(
+                    insight = insight,
+                    zoomable = zoomState.zoomable,
+                    selection = pageSelection,
+                    animationsEnabled = animationsEnabled,
+                    translationY = { swipeOffsetY.toFloat() },
+                    onSelectionChange = { textHolder?.update(it) },
+                )
+            }
         }
-        if (showCodes && pageSelection == null) {
+        AnimatedVisibility(visible = showCodes && pageSelection == null, enter = fadeIn(), exit = fadeOut()) {
             CodeOverlay(
-                insights = codes,
+                insights = codesRaw,
                 zoomable = zoomState.zoomable,
                 showChip = true,
                 animationsEnabled = animationsEnabled,
@@ -1289,6 +1316,7 @@ fun <T : Media> ZoomablePagerImage(
                     if (textController != null) 156.dp else 96.dp,
                 translationY = { swipeOffsetY.toFloat() },
                 onOpen = openCode,
+                onDismiss = { insightController?.dismiss(pageInsightKey) },
             )
         }
         if (codes.isNotEmpty()) {

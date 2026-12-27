@@ -185,7 +185,17 @@ fun <T : Media> MediaViewSheetActions(
             }
         },
         onEdit = {
-            scope.launch { context.launchEditIntent(media) }
+            if (media.isImage && defaultEditor != Settings.Misc.EDITOR_BUILTIN &&
+                defaultEditor != Settings.Misc.EDITOR_STUDIO
+            ) {
+                try {
+                    context.launchEditImageIntent(defaultEditor, media.getUri())
+                } catch (_: Exception) {
+                    scope.launch { context.launchEditIntent(media) }
+                }
+            } else {
+                scope.launch { context.launchEditIntent(media) }
+            }
         },
         onDownload = {
             scope.launch {

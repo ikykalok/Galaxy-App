@@ -178,10 +178,8 @@ kotlin {
                 api(libs.retrofit.kotlinx.serialization)
                 api(libs.retrofit.converter.gson)
             }
-            if (includeSmb || includeNfs) {
-                api(libs.androidx.media3.inspector)
-                api(libs.androidx.media3.inspector.frame)
-            }
+            api(libs.androidx.media3.inspector)
+            api(libs.androidx.media3.inspector.frame)
             if (includeSmb) {
                 api(libs.smbj)
             }

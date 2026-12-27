@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.NonRestartableComposable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
@@ -97,6 +98,7 @@ import com.dot.gallery.app.presentation.duplicates.DuplicatesScreen
 import com.dot.gallery.app.presentation.duplicates.DuplicateSettingsScreen
 import com.dot.gallery.app.presentation.library.LibraryScreen
 import com.dot.gallery.app.presentation.location.LocationTimelineScreen
+import com.dot.gallery.app.presentation.monthhighlights.MonthHighlightsScreen
 import com.dot.gallery.app.presentation.search.SearchScreen
 import com.dot.gallery.app.presentation.settings.SettingsScreen
 import com.dot.gallery.app.presentation.settings.subsettings.AppFontScreen
@@ -177,6 +179,8 @@ import com.dot.gallery.feature.library.location.LocationsViewModel
 import com.dot.gallery.feature.vault.privatefolder.PrivateFolderViewModel
 import com.dot.gallery.feature.search.SearchViewModel
 import com.dot.gallery.feature.timeline.storycards.StoryCardsViewModel
+import com.dot.gallery.feature.timeline.LocalTimelineIndexCache
+import com.dot.gallery.feature.timeline.TimelineIndexCache
 import com.dot.gallery.core.Constants.Animation.navigateInAnimation
 import com.dot.gallery.core.Constants.Animation.navigateUpAnimation
 import com.dot.gallery.core.Constants.Target.TARGET_FAVORITES
@@ -316,13 +320,17 @@ fun NavigationComp(
         if (viewerAnimationsEnabled) navigateUpAnimation else ExitTransition.None
     }
 
+    val timelineIndexCache = remember { TimelineIndexCache() }
+    CompositionLocalProvider(LocalTimelineIndexCache provides timelineIndexCache) {
     NavHost(
             navController = navController,
             startDestination = startDest,
             enterTransition = { navigateInAnimation },
             exitTransition = { navigateUpAnimation },
             popEnterTransition = { navigateInAnimation },
-            popExitTransition = { navigateUpAnimation }
+            popExitTransition = { navigateUpAnimation },
+            predictivePopEnterTransition = { navigateInAnimation },
+            predictivePopExitTransition = { navigateUpAnimation }
         ) {
             composable(
                 route = Screen.SetupScreen(),
@@ -1040,6 +1048,7 @@ fun NavigationComp(
             ) {
                 val categoriesViewModel = injectViewModel<CategoriesViewModel> {categoriesViewModel}
                 val categoriesWithCount by categoriesViewModel.categoriesWithCount.collectAsStateWithLifecycle()
+                val categoriesLoaded by categoriesViewModel.categoriesLoaded.collectAsStateWithLifecycle()
                 val distinctMediaCount by categoriesViewModel.distinctClassifiedMediaCount.collectAsStateWithLifecycle()
                 val distributor = LocalMediaDistributor.current
                 val categoryMediaState by distributor.timelineMediaFlow.collectAsStateWithLifecycle(
@@ -1049,6 +1058,7 @@ fun NavigationComp(
                 CategoriesScreen(
                     viewModel = categoriesViewModel,
                     categoriesWithCount = categoriesWithCount,
+                    categoriesLoaded = categoriesLoaded,
                     distinctMediaCount = distinctMediaCount,
                     mediaState = categoryMediaState,
                     sharedTransitionScope = sharedTransitionScope,
@@ -1334,6 +1344,58 @@ fun NavigationComp(
                     paddingValues = paddingValues,
                     mediaId = mediaId,
                     target = "collection_$collectionId",
+                    slideshow = slideshow,
+                    mediaState = mediaState,
+                    metadataState = metadataState(),
+                    albumsState = albumsState(),
+                    vaultState = vaultState(),
+                    allowBlur = allowBlur,
+                    sharedTransitionScope = sharedTransitionScope,
+                    animatedContentScope = this
+                )
+            }
+
+            composable(
+                route = Screen.MediaViewScreen.idAndMonth(),
+                enterTransition = viewerEnterTransition,
+                exitTransition = viewerExitTransition,
+                popEnterTransition = viewerEnterTransition,
+                popExitTransition = viewerExitTransition,
+                arguments = listOf(
+                    navArgument(name = "mediaId") {
+                        type = NavType.LongType
+                        defaultValue = -1
+                    },
+                    navArgument(name = "monthKey") {
+                        type = NavType.IntType
+                        defaultValue = 0
+                    },
+                    navArgument(name = "slideshow") {
+                        type = NavType.BoolType
+                        defaultValue = false
+                    }
+                )
+            ) { backStackEntry ->
+                val mediaId: Long = remember(backStackEntry) {
+                    backStackEntry.arguments?.getLong("mediaId") ?: -1
+                }
+                val monthKey: Int = remember(backStackEntry) {
+                    backStackEntry.arguments?.getInt("monthKey") ?: 0
+                }
+                val slideshow: Boolean = remember(backStackEntry) {
+                    backStackEntry.arguments?.getBoolean("slideshow") ?: false
+                }
+
+                val distributor = LocalMediaDistributor.current
+                val monthMediaFlow = remember(monthKey) { distributor.monthMediaFlow(monthKey) }
+                val mediaState = monthMediaFlow.collectAsStateWithLifecycle(initialValue = MediaState())
+
+                MediaViewScreenRoute(
+                    viewerEntryKey = backStackEntry.id,
+                    toggleRotate = toggleRotate,
+                    paddingValues = paddingValues,
+                    mediaId = mediaId,
+                    target = "monthKey_$monthKey",
                     slideshow = slideshow,
                     mediaState = mediaState,
                     metadataState = metadataState(),
@@ -1993,6 +2055,40 @@ fun NavigationComp(
                 )
             }
 
+            composable(
+                Screen.MonthHighlightsScreen.route(),
+                arguments = listOf(navArgument("monthKey") { type = NavType.IntType }),
+            ) { backStackEntry ->
+                val monthKey = remember(backStackEntry) {
+                    backStackEntry.arguments?.getInt("monthKey") ?: 0
+                }
+                val monthMediaState = remember(monthKey) { distributor.monthMediaFlow(monthKey) }
+                    .collectAsStateWithLifecycle(initialValue = MediaState(isLoading = true))
+                MonthHighlightsScreen(
+                    monthKey = monthKey,
+                    mediaState = monthMediaState,
+                    metadataState = metadataState(),
+                    paddingValues = paddingValues,
+                    isScrolling = isScrolling,
+                    sharedTransitionScope = sharedTransitionScope,
+                    animatedContentScope = this,
+                    onBack = { navController.popBackStack() },
+                    onOpenMedia = { eventHandler.navigate(Screen.MediaViewScreen.idAndMonth(it.id, monthKey)) },
+                    onOpenPlace = { place ->
+                        eventHandler.navigate(
+                            Screen.LocationTimelineScreen.location(
+                                gpsLocationNameCity = place.city,
+                                gpsLocationNameCountry = place.country,
+                            )
+                        )
+                    },
+                    onSlideshow = { firstMediaId ->
+                        eventHandler.navigate(Screen.MediaViewScreen.idAndMonth(firstMediaId, monthKey, slideshow = true))
+                    },
+                )
+            }
+
+    }
     }
 }
 

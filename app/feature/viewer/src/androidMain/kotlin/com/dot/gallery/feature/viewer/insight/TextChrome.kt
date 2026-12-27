@@ -75,6 +75,8 @@ fun TextChip(
     modifier: Modifier = Modifier,
     kindOverride: String? = null,
     enabled: Boolean = true,
+    /** Swiping the chip away calls this; null keeps the chip where it is. */
+    onDismiss: (() -> Unit)? = null,
 ) {
     val colors = MaterialTheme.colorScheme
     val container = colors.primaryContainer
@@ -90,6 +92,7 @@ fun TextChip(
     val description = if (mode == TextChipMode.FOUND) stringResource(Res.string.text_found_announcement, lineCount) else value
     Row(
         modifier = modifier
+            .swipeToDismissChip(onDismiss)
             .heightIn(min = 52.dp)
             .clip(RoundedCornerShape(26.dp))
             .background(container.copy(alpha = 0.8f))
@@ -122,8 +125,8 @@ fun TextChip(
 }
 
 /**
- * The controls above the selection bar: Close with the selected-line count, and Select all, which is
- * disabled once every line is selected.
+ * The controls above the selection bar: Close with the selected-word count, and Select all, which is
+ * disabled once every word is selected.
  */
 @Composable
 fun TextSelectionControls(

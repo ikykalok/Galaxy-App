@@ -228,7 +228,17 @@ fun <T : Media> MediaViewQuickBottomBar(
             }
         },
         onEdit = { media ->
-            scope.launch { context.launchEditIntent(media) }
+            if (media.isImage && defaultEditor != Settings.Misc.EDITOR_BUILTIN &&
+                defaultEditor != Settings.Misc.EDITOR_STUDIO
+            ) {
+                try {
+                    context.launchEditImageIntent(defaultEditor, media.getUri())
+                } catch (_: Exception) {
+                    scope.launch { context.launchEditIntent(media) }
+                }
+            } else {
+                scope.launch { context.launchEditIntent(media) }
+            }
         },
         onRename = { media, newLabel ->
             pendingRename = media to newLabel

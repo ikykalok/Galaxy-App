@@ -57,13 +57,13 @@ jobs:
 
           "$SDKMANAGER" --sdk_root="$SDK_ROOT" \
             "platform-tools" \
-            "ndk;28.2.13676358" \
+            "ndk;29.0.14206865" \
             "cmake;3.31.6" \
             "platforms;android-37" \
             "build-tools;35.0.0" || \
           "$SDKMANAGER" --sdk_root="$SDK_ROOT" \
             "platform-tools" \
-            "ndk;28.2.13676358" \
+            "ndk;29.0.14206865" \
             "cmake;3.31.6"
 
           sudo apt-get update
@@ -73,7 +73,7 @@ jobs:
           {
             echo "ANDROID_HOME=$SDK_ROOT"
             echo "ANDROID_SDK_ROOT=$SDK_ROOT"
-            echo "ANDROID_NDK_HOME=$SDK_ROOT/ndk/28.2.13676358"
+            echo "ANDROID_NDK_HOME=$SDK_ROOT/ndk/29.0.14206865"
           } >> "$GITHUB_ENV"
 
       - name: Compute stable native cache key
@@ -102,6 +102,7 @@ jobs:
             app/androidApp/src/main/cpp/heifenc
             app/androidApp/src/main/cpp/imgcodec
             app/androidApp/src/main/cpp/jp2codec
+            app/androidApp/src/main/cpp/jxlcodec
             app/androidApp/src/main/cpp/rawcodec
             app/androidApp/src/main/cpp/zxingcpp
             app/androidApp/.cxx
@@ -118,7 +119,7 @@ jobs:
           set -euo pipefail
           HASH="${{ steps.native-key.outputs.native_hash }}"
           ASSET="${{ steps.native-key.outputs.asset_name }}"
-          STACKS=(heif heifenc imgcodec jp2codec rawcodec zxingcpp)
+          STACKS=(heif heifenc imgcodec jp2codec jxlcodec rawcodec zxingcpp)
 
           all_fresh=1
           for s in "${STACKS[@]}"; do
@@ -237,6 +238,7 @@ jobs:
             app/androidApp/src/main/cpp/heifenc
             app/androidApp/src/main/cpp/imgcodec
             app/androidApp/src/main/cpp/jp2codec
+            app/androidApp/src/main/cpp/jxlcodec
             app/androidApp/src/main/cpp/rawcodec
             app/androidApp/src/main/cpp/zxingcpp
             app/androidApp/.cxx
@@ -256,6 +258,7 @@ jobs:
             app/androidApp/src/main/cpp/heifenc/arm64-v8a \
             app/androidApp/src/main/cpp/imgcodec/arm64-v8a \
             app/androidApp/src/main/cpp/jp2codec/arm64-v8a \
+            app/androidApp/src/main/cpp/jxlcodec/arm64-v8a \
             app/androidApp/src/main/cpp/rawcodec/arm64-v8a \
             app/androidApp/src/main/cpp/zxingcpp/arm64-v8a
           ls -lh "$TAR_PATH"

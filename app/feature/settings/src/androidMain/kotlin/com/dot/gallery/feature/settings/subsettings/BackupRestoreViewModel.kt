@@ -168,7 +168,7 @@ class BackupRestoreViewModel @Inject constructor(
         viewModelScope.launch {
             _importPhase.value = ImportPhase.Inspecting
             val probe = backupManager.probeBackup(source).getOrElse {
-                _importPhase.value = ImportPhase.Failed(it.message ?: "Not a ReFra backup")
+                _importPhase.value = ImportPhase.Failed(it.message ?: "Not a Galaxy backup")
                 return@launch
             }
             // Only an actually-encrypted archive may ask for a password. Vault contents never

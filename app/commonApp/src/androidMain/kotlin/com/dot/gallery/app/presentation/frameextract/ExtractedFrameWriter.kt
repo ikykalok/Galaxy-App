@@ -21,7 +21,7 @@ import com.dot.gallery.core.presentation.util.update
 
 
 object ExtractedFrameDestination {
-    const val FALLBACK = "Pictures/ReFra/Extracted Frames"
+    const val FALLBACK = "Pictures/Galaxy/Extracted Frames"
 
     fun resolve(sourceKind: FrameSourceKind, sourceRelativePath: String): String {
         if (sourceKind != FrameSourceKind.LOCAL) return FALLBACK
