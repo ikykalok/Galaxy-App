@@ -18,7 +18,17 @@ interface MegaTransferListenerInterface {
     fun onTransferFinish(api: MegaApiJava, transfer: MegaTransfer, e: MegaError)
     fun onTransferUpdate(api: MegaApiJava, transfer: MegaTransfer)
     fun onTransferTemporaryError(api: MegaApiJava, transfer: MegaTransfer, e: MegaError)
-    fun onTransferData(api: MegaApiJava, transfer: MegaTransfer, buffer: ByteArray): Boolean = false
+    fun onTransferData(api: MegaApiJava, transfer: MegaTransfer, buffer: ByteArray): Boolean
+    fun onFolderTransferUpdate(
+        api: MegaApiJava,
+        transfer: MegaTransfer,
+        stage: Int,
+        folderCount: Long,
+        createdFolderCount: Long,
+        fileCount: Long,
+        currentFolder: String?,
+        currentFileLeafName: String?
+    )
 }
 
 interface MegaLoggerInterface {

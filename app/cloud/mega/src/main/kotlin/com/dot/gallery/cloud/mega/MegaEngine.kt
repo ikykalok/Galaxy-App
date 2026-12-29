@@ -462,6 +462,19 @@ class MegaEngine(
 
             override fun onTransferTemporaryError(api: MegaApiJava, transfer: MegaTransfer, e: MegaError) {}
 
+            override fun onTransferData(api: MegaApiJava, transfer: MegaTransfer, buffer: ByteArray): Boolean = false
+
+            override fun onFolderTransferUpdate(
+                api: MegaApiJava,
+                transfer: MegaTransfer,
+                stage: Int,
+                folderCount: Long,
+                createdFolderCount: Long,
+                fileCount: Long,
+                currentFolder: String?,
+                currentFileLeafName: String?
+            ) {}
+
             override fun onTransferFinish(api: MegaApiJava, transfer: MegaTransfer, e: MegaError) {
                 if (!cont.isActive) return
                 if (e.getErrorCode() == MegaError.API_OK) {
