@@ -68,7 +68,7 @@ jobs:
 
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            cmake ninja-build pkg-config autoconf automake libtool nasm yasm make curl git tar patch python3 util-linux zstd swig zip unzip
+            cmake ninja-build pkg-config autoconf automake autoconf-archive libtool nasm yasm make curl git tar patch python3 util-linux zstd swig zip unzip m4 bison flex gperf perl texinfo file
 
           {
             echo "ANDROID_HOME=$SDK_ROOT"
@@ -109,6 +109,7 @@ jobs:
             app/cloud/mega/src/main/jniLibs/arm64-v8a
             app/cloud/mega/src/swigGenerated
             build/native-downloads
+            ~/.cache/vcpkg/archives
           key: native-arm64-${{ steps.native-key.outputs.native_hash }}
           restore-keys: |
             native-arm64-
@@ -299,6 +300,7 @@ jobs:
             app/cloud/mega/src/main/jniLibs/arm64-v8a
             app/cloud/mega/src/swigGenerated
             build/native-downloads
+            ~/.cache/vcpkg/archives
           key: native-arm64-${{ steps.native-key.outputs.native_hash }}
 
       - name: Publish permanent native prebuilt cache (Layer B - ci-native-cache)

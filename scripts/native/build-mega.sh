@@ -82,8 +82,25 @@ fi
 export ANDROID_NDK_HOME="$NDK_DIR"
 export VCPKG_ROOT="$VCPKG_DIR"
 export VCPKG_FORCE_SYSTEM_BINARIES=1
+export VCPKG_DEFAULT_BINARY_CACHE="${VCPKG_DEFAULT_BINARY_CACHE:-$HOME/.cache/vcpkg/archives}"
+mkdir -p "$VCPKG_DEFAULT_BINARY_CACHE"
 
 JOBS="$(nproc 2>/dev/null || echo 4)"
+
+dump_mega_logs_on_error() {
+    local BUILD_DIR="$1"
+    echo "=== Tail of vcpkg / CMake failure logs ===" >&2
+    for logf in "$BUILD_DIR"/vcpkg-manifest-install*.log "$BUILD_DIR"/vcpkg_installed/vcpkg/issue_body.md; do
+        if [ -f "$logf" ]; then
+            echo "--- $logf ---" >&2
+            tail -n 60 "$logf" >&2 || true
+        fi
+    done
+    while IFS= read -r -d '' errlog; do
+        echo "--- $errlog ---" >&2
+        tail -n 60 "$errlog" >&2 || true
+    done < <(find "$VCPKG_DIR/buildtrees" -maxdepth 3 -name "*err.log" -print0 2>/dev/null || true)
+}
 
 build_abi() {
     local ABI="$1"
@@ -93,7 +110,7 @@ build_abi() {
     mkdir -p "$LIB_OUT" "$SWIG_JAVA_OUT"
 
     echo "==> Configuring MEGA SDK ${MEGA_SDK_VERSION} for ${ABI}"
-    "$CMAKE_BIN" -S "$MEGA_SRC" --preset mega-android \
+    if ! "$CMAKE_BIN" -S "$MEGA_SRC" --preset mega-android \
         -B "$BUILD_DIR" \
         -G "Unix Makefiles" \
         -DVCPKG_ROOT="$VCPKG_DIR" \
@@ -106,7 +123,10 @@ build_abi() {
         -DUSE_LIBUV=OFF \
         -DENABLE_SDKLIB_EXAMPLES=OFF \
         -DENABLE_SDKLIB_TESTS=OFF \
-        -DUSE_POLL=ON
+        -DUSE_POLL=ON; then
+        dump_mega_logs_on_error "$BUILD_DIR"
+        exit 1
+    fi
 
     echo "==> Building libmega.so + SWIG Java bindings (${ABI}, -j${JOBS})"
     "$CMAKE_BIN" --build "$BUILD_DIR" --target SDKJavaBindings -j "$JOBS"
