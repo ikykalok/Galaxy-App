@@ -21,6 +21,10 @@ import com.dot.gallery.cloud.image.CloudFetcherRegistryHolder
 import okhttp3.Request
 import com.dot.gallery.cloud.core.ProviderType
 import com.dot.gallery.cloud.core.capabilities.RemoteMediaProvider
+import com.dot.gallery.cloud.unified.CloudBinaryContentProvider
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
+import java.io.File
 import com.dot.gallery.domain.util.getUri
 import com.dot.gallery.cloud.image.CloudMediaFetcher
 import com.dot.gallery.core.logging.printWarn
@@ -41,7 +45,8 @@ import okhttp3.CacheControl
  */
 @OptIn(UnstableApi::class)
 class CloudDataSource private constructor(
-    private val fallbackFactory: DataSource.Factory
+    private val fallbackFactory: DataSource.Factory,
+    private val appContext: android.content.Context? = null
 ) : BaseDataSource(/* isNetwork = */ true) {
 
     private var activeSource: DataSource? = null
@@ -75,6 +80,23 @@ class CloudDataSource private constructor(
             ?: throw IllegalStateException("No RemoteMediaProvider for $providerType")
 
         val url = provider.getOriginalUrl(remoteId)
+        if (url.isBlank() && provider is CloudBinaryContentProvider) {
+            val cacheRoot = appContext?.cacheDir
+                ?: throw java.io.IOException("No cache directory available for binary cloud stream")
+            val dir = File(cacheRoot, "cloud_video_cache").apply { mkdirs() }
+            val cached = File(dir, "${providerType.name}_${parsed.configId}_${remoteId.hashCode()}.bin")
+            if (!cached.isFile || cached.length() == 0L) {
+                val ok = runBlocking(Dispatchers.IO) {
+                    provider.downloadOriginalToFile(remoteId, cached)
+                }
+                if (!ok || !cached.isFile || cached.length() == 0L) {
+                    throw java.io.IOException("Failed to fetch binary cloud video stream for $remoteId")
+                }
+            }
+            val fallback = fallbackFactory.createDataSource()
+            activeSource = fallback
+            return fallback.open(dataSpec.buildUpon().setUri(Uri.fromFile(cached)).build())
+        }
         val authHeaders = provider.getAuthHeaders()
 
         val client = CloudFetcherRegistryHolder.okHttpClient ?: okhttp3.OkHttpClient()
@@ -231,14 +253,16 @@ class CloudDataSource private constructor(
      * ```
      */
     class Factory(
-        private val fallbackFactory: DataSource.Factory
+        private val fallbackFactory: DataSource.Factory,
+        private val appContext: android.content.Context? = null
     ) : DataSource.Factory {
 
         constructor(context: android.content.Context) : this(
-            DefaultDataSource.Factory(context)
+            DefaultDataSource.Factory(context),
+            context.applicationContext
         )
 
-        override fun createDataSource(): DataSource = CloudDataSource(fallbackFactory)
+        override fun createDataSource(): DataSource = CloudDataSource(fallbackFactory, appContext)
     }
 }
 

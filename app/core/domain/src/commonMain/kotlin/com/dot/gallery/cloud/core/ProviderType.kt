@@ -10,6 +10,10 @@ import kotlinx.serialization.Serializable
 @Serializable
 enum class ProviderType(val displayName: String, val isRemote: Boolean) {
     IMMICH("Immich", isRemote = true),
+    GOOGLE_PHOTOS("Google Photos", isRemote = true),
+    GOOGLE_DRIVE("Google Drive", isRemote = true),
+    DROPBOX("Dropbox", isRemote = true),
+    MEGA("MEGA", isRemote = true),
     OWNCLOUD("ownCloud", isRemote = true),
     NEXTCLOUD("Nextcloud", isRemote = true),
     WEBDAV("WebDAV", isRemote = true),

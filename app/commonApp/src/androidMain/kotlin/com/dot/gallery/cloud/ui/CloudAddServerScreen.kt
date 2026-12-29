@@ -24,10 +24,27 @@ fun CloudAddServerScreen(
     providerType: ProviderType,
     configId: Long? = null,
     onSaved: () -> Unit = {},
+    onConnectedToBrowser: ((Long) -> Unit)? = null,
     viewModel: CloudAccountsViewModel = injectViewModel { cloudAccountsViewModel }
 ) {
     val eventHandler = LocalEventHandler.current
     val context = LocalContext.current
+    val isUnifiedAuthProvider = !((configId != null && configId > 0)) && providerType in setOf(
+        ProviderType.GOOGLE_PHOTOS,
+        ProviderType.GOOGLE_DRIVE,
+        ProviderType.DROPBOX,
+        ProviderType.MEGA
+    )
+    if (isUnifiedAuthProvider) {
+        UnifiedCloudConnectScreen(
+            providerType = providerType,
+            onNavigateUp = { eventHandler.navigateUpAction() },
+            onConnected = { newId ->
+                if (onConnectedToBrowser != null) onConnectedToBrowser(newId) else onSaved()
+            }
+        )
+        return
+    }
     val state by viewModel.addServerState.collectAsStateWithLifecycle()
     val localAlbums by viewModel.localAlbums.collectAsStateWithLifecycle()
     val isEditMode = configId != null && configId > 0

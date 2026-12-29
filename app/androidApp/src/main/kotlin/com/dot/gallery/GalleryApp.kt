@@ -153,6 +153,10 @@ class GalleryApp : Application(), SingletonSketch.Factory, ComponentOwner {
         BuildConfig.ALLOW_ALL_FILES_ACCESS = AppBuildConfig.ALLOW_ALL_FILES_ACCESS
         BuildConfig.ENABLE_INDEXING = AppBuildConfig.ENABLE_INDEXING
         BuildConfig.ML_MODELS_BUNDLED = AppBuildConfig.ML_MODELS_BUNDLED
+        BuildConfig.GOOGLE_ANDROID_CLIENT_ID = AppBuildConfig.GOOGLE_ANDROID_CLIENT_ID
+        BuildConfig.DROPBOX_APP_KEY = AppBuildConfig.DROPBOX_APP_KEY
+        BuildConfig.DROPBOX_REDIRECT_URI = AppBuildConfig.DROPBOX_REDIRECT_URI
+        BuildConfig.MEGA_APP_KEY = AppBuildConfig.MEGA_APP_KEY
     }
 
     @SuppressLint("NewApi")

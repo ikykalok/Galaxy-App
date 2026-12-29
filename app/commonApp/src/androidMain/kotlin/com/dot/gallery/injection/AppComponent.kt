@@ -180,6 +180,11 @@ import com.dot.gallery.cloud.nextcloud.di.NextcloudProviderComponent
 import com.dot.gallery.cloud.nfs.di.NfsProviderComponent
 import com.dot.gallery.cloud.owncloud.di.OwnCloudProviderComponent
 import com.dot.gallery.cloud.smb.di.SmbProviderComponent
+import com.dot.gallery.cloud.di.UnifiedCloudProviderComponent
+import com.dot.gallery.cloud.ui.UnifiedCloudConnectCoordinator
+import com.dot.gallery.cloud.ui.browser.CloudMediaBrowserViewModel
+import com.dot.gallery.cloud.unified.CloudCredentialStore
+import com.dot.gallery.cloud.unified.CrossCloudTransferManager
 import com.dot.gallery.cloud.local.FaceCropLoader
 import com.dot.gallery.cloud.local.LocalOcrProvider
 import com.dot.gallery.cloud.local.LocalPeopleBlurrer
@@ -233,6 +238,7 @@ abstract class AppComponent(
     WebDavProviderComponent,
     SmbProviderComponent,
     NfsProviderComponent,
+    UnifiedCloudProviderComponent,
     ViewerRuntime {
 
     override fun videoDataSourceFactory(): DataSource.Factory = CloudDataSource.Factory(application)
@@ -684,6 +690,9 @@ abstract class AppComponent(
     abstract val pendingCloudFavoriteStore: PendingCloudFavoriteStore
     abstract val providerRegistry: ProviderRegistry
     abstract val credentialEncryptor: CredentialEncryptor
+    abstract val cloudCredentialStore: CloudCredentialStore
+    abstract val crossCloudTransferManager: CrossCloudTransferManager
+    abstract val unifiedCloudConnectCoordinator: UnifiedCloudConnectCoordinator
     abstract val androidMetadataSanitizer: AndroidMetadataSanitizer
     abstract val smartScanScheduler: SmartScanScheduler
     abstract val smartThumbnailLoader: SmartThumbnailLoader
@@ -708,6 +717,7 @@ abstract class AppComponent(
     abstract val categoryEditorViewModel: CategoryEditorViewModel
     abstract val categoryViewModel: CategoryViewModel
     abstract val cloudAccountsViewModel: CloudAccountsViewModel
+    abstract val cloudMediaBrowserViewModel: CloudMediaBrowserViewModel
     abstract val cloudAlbumManageViewModel: CloudAlbumManageViewModel
     abstract val cloudArchiveViewModel: CloudArchiveViewModel
     abstract val cloudBackupViewModel: CloudBackupViewModel

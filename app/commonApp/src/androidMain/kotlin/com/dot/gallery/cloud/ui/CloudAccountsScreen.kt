@@ -76,6 +76,11 @@ fun CloudAccountsScreen(
                     Screen.CloudAddServerScreen.providerType(providerType.name)
                 )
             },
+            onBrowse = { configId ->
+                eventHandler.navigate(
+                    Screen.CloudMediaBrowserScreen.configId(configId)
+                )
+            },
             onSettings = { configId ->
                 eventHandler.navigate(
                     Screen.CloudProviderSettingsScreen.configId(configId)

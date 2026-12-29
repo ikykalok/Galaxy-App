@@ -256,6 +256,24 @@ fun CloudProviderSettingsContent(
     val downloadRemoteTitle = stringResource(Res.string.cloud_download_remote)
 
     val syncRows = buildList {
+        if (config.providerType in setOf(
+                ProviderType.GOOGLE_PHOTOS,
+                ProviderType.GOOGLE_DRIVE,
+                ProviderType.DROPBOX,
+                ProviderType.MEGA
+            )
+        ) {
+            add(
+                SettingsEntity.Preference(
+                    icon = Icons.Outlined.PhotoLibrary,
+                    title = "Browse media",
+                    summary = "Open media-only gallery, folders, editor & cloud transfers",
+                    onClick = {
+                        eventHandler.navigate(Screen.CloudMediaBrowserScreen.configId(config.id))
+                    },
+                )
+            )
+        }
         add(
             SettingsEntity.Preference(
                 icon = Icons.Outlined.Sync,

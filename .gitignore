@@ -26,6 +26,7 @@ new_release.jks
 *.lineage
 keystore.properties
 secrets.properties
+client_secret_*.json
 .env
 .env.*
 GITHUB_SECRETS_LOCAL_ONLY.txt
@@ -62,6 +63,7 @@ app/ml-models-pack/src/main/assets/vision_encoder_q4.onnx_data
 # Release outputs, binaries, logs & raw/archived folders
 *.apk
 *.aab
+/*.zip
 output/*.apk
 output/*.aab
 !output/.gitkeep

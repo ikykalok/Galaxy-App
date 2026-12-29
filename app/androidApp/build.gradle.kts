@@ -215,8 +215,8 @@ android {
         applicationId = "com.ikykalok.Galaxy"
         minSdk = 29
         targetSdk = 37
-        versionCode = 10
-        versionName = "1.0.9"
+        versionCode = 11
+        versionName = "1.0.10"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -224,17 +224,44 @@ android {
         }
         val offlinePrefix = if (isOffline) "-offline" else ""
         base.archivesName.set("Galaxy-${versionName}-$versionCode$offlinePrefix")
+
+        fun resolveBuildSecret(envKey: String, defaultVal: String = ""): String {
+            val fromEnv = providers.environmentVariable(envKey).orNull?.trim()?.takeIf { it.isNotBlank() }
+            if (fromEnv != null) return fromEnv
+            val secretsFile = rootProject.file("secrets.properties")
+            if (secretsFile.exists()) {
+                val fromFile = try {
+                    val props = Properties()
+                    FileInputStream(secretsFile).use { props.load(it) }
+                    props.getProperty(envKey, "").trim().removeSurrounding("\"")
+                } catch (_: Exception) {
+                    ""
+                }
+                if (fromFile.isNotBlank()) return fromFile
+            }
+            return defaultVal
+        }
+
+        fun escapeForBuildConfig(value: String): String = value
+            .replace("\\", "\\\\")
+            .replace("\"", "\\\"")
+
         val cartoBasemapKey = if (includeMaps) {
-            providers.environmentVariable("CARTO_BASEMAP_KEY").orNull
-                ?.takeIf(String::isNotBlank)
-                ?: committedCartoBasemapKey
+            resolveBuildSecret("CARTO_BASEMAP_KEY", committedCartoBasemapKey)
         } else {
             ""
         }
-        val escapedCartoBasemapKey = cartoBasemapKey
-            .replace("\\", "\\\\")
-            .replace("\"", "\\\"")
-        buildConfigField("String", "CARTO_BASEMAP_KEY", "\"$escapedCartoBasemapKey\"")
+        val googleAndroidClientId = resolveBuildSecret("GOOGLE_ANDROID_CLIENT_ID")
+        val dropboxAppKey = resolveBuildSecret("DROPBOX_APP_KEY")
+        val dropboxRedirectUri = resolveBuildSecret("DROPBOX_REDIRECT_URI", "galaxy://oauth/dropbox")
+        val megaAppKey = resolveBuildSecret("MEGA_APP_KEY")
+
+        buildConfigField("String", "CARTO_BASEMAP_KEY", "\"${escapeForBuildConfig(cartoBasemapKey)}\"")
+        buildConfigField("String", "GOOGLE_ANDROID_CLIENT_ID", "\"${escapeForBuildConfig(googleAndroidClientId)}\"")
+        buildConfigField("String", "DROPBOX_APP_KEY", "\"${escapeForBuildConfig(dropboxAppKey)}\"")
+        buildConfigField("String", "DROPBOX_REDIRECT_URI", "\"${escapeForBuildConfig(dropboxRedirectUri)}\"")
+        buildConfigField("String", "MEGA_APP_KEY", "\"${escapeForBuildConfig(megaAppKey)}\"")
+        manifestPlaceholders["dropboxAuthScheme"] = "db-${dropboxAppKey.ifBlank { "unconfigured" }}"
 
         externalNativeBuild {
             cmake {

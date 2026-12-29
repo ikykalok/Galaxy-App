@@ -158,7 +158,7 @@ object SettingsSearchCatalog {
         SettingsSearchItem(
             id = "cloud_accounts",
             title = "Cloud accounts",
-            subtitle = "Immich, Nextcloud, ownCloud, WebDAV, SMB and NFS",
+            subtitle = "Google Photos, Google Drive, Dropbox, MEGA, Immich and more",
             target = SettingsSearchTarget.CLOUD_ACCOUNTS,
             keywords = listOf("cloud", "immich", "nextcloud", "owncloud", "webdav", "smb", "nfs", "loopback"),
         ),

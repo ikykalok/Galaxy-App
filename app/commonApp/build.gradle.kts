@@ -186,6 +186,13 @@ kotlin {
             if (includeNfs) {
                 api(libs.nfs.client)
             }
+            if (!isOffline) {
+                api(project(":app:cloud:mega"))
+                api(libs.play.services.auth)
+                api(libs.androidx.browser)
+                api(libs.dropbox.core.sdk)
+                api(libs.dropbox.android.sdk)
+            }
         }
 
         named("androidHostTest") {

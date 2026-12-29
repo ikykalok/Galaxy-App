@@ -9,6 +9,7 @@ import android.content.Context
 import com.dot.gallery.cloud.core.CloudTrace
 import com.dot.gallery.cloud.core.ProviderType
 import com.dot.gallery.cloud.core.resolveRemote
+import com.dot.gallery.cloud.unified.CloudBinaryContentProvider
 import com.github.panpf.zoomimage.subsampling.ImageSource
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -170,7 +171,17 @@ class CloudImageSource private constructor(
                 ?: throw IllegalStateException("No remote provider for $providerType")
 
             val url = provider.getOriginalUrl(remoteId)
-            if (url.isBlank()) throw IllegalStateException("No original URL for $remoteId")
+            if (url.isBlank()) {
+                val binaryProvider = provider as? CloudBinaryContentProvider
+                    ?: throw IllegalStateException("No original URL for $remoteId")
+                storeCloudOriginal(target) { temporaryFile ->
+                    val ok = binaryProvider.downloadOriginalToFile(remoteId, temporaryFile)
+                    if (!ok || !temporaryFile.isFile || temporaryFile.length() <= 0L) {
+                        throw IllegalStateException("Failed to download original binary for $remoteId")
+                    }
+                }
+                return
+            }
 
             val requestBuilder = Request.Builder().url(url).get()
             provider.getAuthHeaders().forEach { (k, v) -> requestBuilder.addHeader(k, v) }

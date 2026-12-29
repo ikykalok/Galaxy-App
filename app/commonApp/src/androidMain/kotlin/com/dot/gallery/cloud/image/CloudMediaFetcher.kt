@@ -13,6 +13,7 @@ import com.dot.gallery.cloud.core.capabilities.PeopleCapableProvider
 import com.dot.gallery.cloud.core.capabilities.RemoteMediaProvider
 import com.dot.gallery.cloud.core.ConnectionState
 import com.dot.gallery.cloud.core.resolveRemote
+import com.dot.gallery.cloud.unified.CloudBinaryContentProvider
 import com.dot.gallery.core.decoder.format.ImageFormatSniffer
 import com.dot.gallery.core.logging.printWarn
 import com.github.panpf.sketch.ComponentRegistry
@@ -86,6 +87,13 @@ class CloudMediaFetcher private constructor(
             if (url.isBlank()) {
                 if (typeParam != "person" && sizeParam != "original") {
                     val size = if (sizeParam == "thumbnail") ThumbnailSize.THUMBNAIL else ThumbnailSize.PREVIEW
+                    val binaryThumb = (provider as? CloudBinaryContentProvider)?.fetchThumbnailBytes(remoteId, size)
+                    if (binaryThumb != null && binaryThumb.isNotEmpty()) {
+                        val mime = ImageFormatSniffer.standardMimeFor(binaryThumb) ?: "image/jpeg"
+                        return@withContext Result.success(
+                            FetchResult(ByteArrayDataSource(binaryThumb, DataFrom.NETWORK), mime)
+                        )
+                    }
                     val frame = provider.getVideoThumbnailBytes(remoteId, size)
                     if (frame != null && frame.isNotEmpty()) {
                         return@withContext Result.success(
@@ -102,12 +110,23 @@ class CloudMediaFetcher private constructor(
                 cloudCacheSizeFor(url, provider.getOriginalUrl(remoteId), sizeParam),
                 typeParam
             )
-            fetchBytes(
+            val fetched = fetchBytes(
                 url = url,
                 authHeaders = authHeaders,
                 offlineKey = offlineKey,
                 logTag = "Sketch.fetch[$providerType] $sizeParam '$remoteId'"
             )
+            if (fetched.isFailure && typeParam != "person" && sizeParam != "original" && provider is CloudBinaryContentProvider) {
+                val size = if (sizeParam == "thumbnail") ThumbnailSize.THUMBNAIL else ThumbnailSize.PREVIEW
+                val fallbackBytes = provider.fetchThumbnailBytes(remoteId, size)
+                if (fallbackBytes != null && fallbackBytes.isNotEmpty()) {
+                    val mime = ImageFormatSniffer.standardMimeFor(fallbackBytes) ?: "image/jpeg"
+                    return@withContext Result.success(
+                        FetchResult(ByteArrayDataSource(fallbackBytes, DataFrom.NETWORK), mime)
+                    )
+                }
+            }
+            fetched
         } catch (e: Exception) {
             CloudTrace.w("Sketch.fetch[$providerType] $sizeParam '$remoteId' failed: ${e.message}")
             Result.failure(e)

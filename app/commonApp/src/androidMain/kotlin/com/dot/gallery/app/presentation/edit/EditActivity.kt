@@ -202,7 +202,10 @@ this@EditActivity,
                         viewModel.saveCopy(
                             forcePng = forcePng,
                             flattenColor = flattenColor,
-                            onSuccess = { finish() },
+                            onSuccess = {
+                                setResult(RESULT_OK)
+                                finish()
+                            },
                             onFail = onSaveCopyFailed
                         )
                     }
@@ -223,7 +226,10 @@ this@EditActivity,
                                 showRawExportSheet = false
                                 viewModel.saveRawCopy(
                                     format = format,
-                                    onSuccess = { finish() },
+                                    onSuccess = {
+                                        setResult(RESULT_OK)
+                                        finish()
+                                    },
                                     onFail = onSaveCopyFailed
                                 )
                             },
@@ -239,6 +245,7 @@ this@EditActivity,
                                 runOnUiThread { showOverwriteFallback = true }
                             },
                             onSuccess = {
+                                setResult(RESULT_OK)
                                 finish()
                             },
                             onFail = {

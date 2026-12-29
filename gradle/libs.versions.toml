@@ -52,6 +52,9 @@ sqlcipherAndroid = "4.18.0"
 sqliteKtx = "2.7.0"
 sketch = "4.6.0"
 ktor = "3.4.3"
+playServicesAuth = "22.0.0"
+androidxBrowser = "1.10.0"
+dropboxSdk = "8.0.2"
 startupRuntime = "1.2.0"
 uiautomator = "2.4.0"
 composealpha = "1.12.0"
@@ -157,6 +160,10 @@ nga-tiff = { module = "mil.nga:tiff", version.ref = "ngaTiff" }
 maplibre-native = { module = "org.maplibre.gl:android-sdk", version.ref = "maplibreNative" }
 metadata-extractor = { module = "com.drewnoakes:metadata-extractor", version.ref = "metadataExtractor" }
 nanohttpd = { module = "org.nanohttpd:nanohttpd", version.ref = "nanohttpd" }
+play-services-auth = { module = "com.google.android.gms:play-services-auth", version.ref = "playServicesAuth" }
+androidx-browser = { module = "androidx.browser:browser", version.ref = "androidxBrowser" }
+dropbox-core-sdk = { module = "com.dropbox.core:dropbox-core-sdk", version.ref = "dropboxSdk" }
+dropbox-android-sdk = { module = "com.dropbox.core:dropbox-android-sdk", version.ref = "dropboxSdk" }
 
 # Network filesystem providers (SMB / NFS) - gated behind build flags
 smbj = { module = "com.hierynomus:smbj", version.ref = "smbj" }

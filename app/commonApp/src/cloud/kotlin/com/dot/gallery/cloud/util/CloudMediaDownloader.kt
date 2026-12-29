@@ -4,6 +4,9 @@ import android.net.Uri
 import com.dot.gallery.cloud.core.ProviderType
 import com.dot.gallery.cloud.core.capabilities.RemoteMediaProvider
 import com.dot.gallery.cloud.image.CloudFetcherRegistryHolder
+import com.dot.gallery.cloud.unified.CloudBinaryContentProvider
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
 import okhttp3.Request
 import java.io.InputStream
 import com.dot.gallery.cloud.core.ProviderRegistry
@@ -51,6 +54,10 @@ object CloudMediaDownloader {
             requireExactAccount
         ) ?: return null
         val url = provider.getOriginalUrl(remoteId)
+        if (url.isBlank() && provider is CloudBinaryContentProvider) {
+            return runBlocking(Dispatchers.IO) { provider.openOriginalStream(remoteId) }
+        }
+        if (url.isBlank()) return null
         val authHeaders = provider.getAuthHeaders()
         val requestBuilder = Request.Builder().url(url).get()
         authHeaders.forEach { (k, v) -> requestBuilder.addHeader(k, v) }

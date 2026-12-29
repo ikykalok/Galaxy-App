@@ -62,6 +62,7 @@ import com.dot.gallery.core.presentation.util.update
 import com.dot.gallery.cloud.core.CredentialEncryptor
 import com.dot.gallery.cloud.core.ProviderRegistry
 import com.dot.gallery.cloud.di.CloudProviderInitializer
+import com.dot.gallery.cloud.unified.CloudCredentialStore
 import com.dot.gallery.cloud.network.ServerUrlResolver
 import com.dot.gallery.cloud.offline.CloudMediaCache
 import com.dot.gallery.cloud.sync.CloudDownloadWorker
@@ -176,6 +177,7 @@ class CloudAccountsViewModel @Inject constructor(
     private val cloudRepository: CloudRepository,
     private val mediaDistributor: MediaDistributor,
     private val syncScheduler: CloudSyncScheduler,
+    private val credentialStore: CloudCredentialStore,
     interactiveAuthHandlers: Set<@JvmSuppressWildcards CloudInteractiveAuthHandler> = emptySet()
 ) : ViewModel() {
 
@@ -558,6 +560,7 @@ class CloudAccountsViewModel @Inject constructor(
             if (provider is Disconnectable) {
                 provider.disconnect()
             }
+            credentialStore.wipe(configId)
             registry.unregister(configId)
             // If this was the last account of its type, mark the type disconnected so the
             // media distributor drops its cloud albums. (Cached media rows were already

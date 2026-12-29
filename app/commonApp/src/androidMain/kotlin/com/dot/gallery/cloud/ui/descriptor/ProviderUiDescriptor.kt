@@ -19,7 +19,11 @@ import com.dot.gallery.generated.resources.Res
 import com.dot.gallery.generated.resources.cloud_api_key
 import com.dot.gallery.generated.resources.cloud_api_key_hint
 import com.dot.gallery.generated.resources.cloud_email
+import com.dot.gallery.generated.resources.cloud_help_dropbox
+import com.dot.gallery.generated.resources.cloud_help_google_drive
+import com.dot.gallery.generated.resources.cloud_help_google_photos
 import com.dot.gallery.generated.resources.cloud_help_immich
+import com.dot.gallery.generated.resources.cloud_help_mega
 import com.dot.gallery.generated.resources.cloud_help_nextcloud
 import com.dot.gallery.generated.resources.cloud_help_nfs
 import com.dot.gallery.generated.resources.cloud_help_owncloud
@@ -35,7 +39,11 @@ import com.dot.gallery.generated.resources.cloud_smb_url_hint
 import com.dot.gallery.generated.resources.cloud_smb_username_hint
 import com.dot.gallery.generated.resources.cloud_username
 import com.dot.gallery.generated.resources.ic_provider_azure
+import com.dot.gallery.generated.resources.ic_provider_dropbox
+import com.dot.gallery.generated.resources.ic_provider_google_drive
+import com.dot.gallery.generated.resources.ic_provider_google_photos
 import com.dot.gallery.generated.resources.ic_provider_immich
+import com.dot.gallery.generated.resources.ic_provider_mega
 import com.dot.gallery.generated.resources.ic_provider_nextcloud
 import com.dot.gallery.generated.resources.ic_provider_owncloud
 import org.jetbrains.compose.resources.DrawableResource
@@ -163,6 +171,77 @@ object ProviderUiDescriptors {
                 credentialsSatisfied = {
                     it.apiKey.isNotBlank() || (it.username.isNotBlank() && it.password.isNotBlank())
                 }
+            )
+        )
+
+        put(
+            ProviderType.GOOGLE_PHOTOS,
+            ProviderUiDescriptor(
+                providerType = ProviderType.GOOGLE_PHOTOS,
+                category = ProviderCategory.STANDALONE,
+                icon = Icons.Outlined.Cloud,
+                iconRes = Res.drawable.ic_provider_google_photos,
+                iconTinted = false,
+                urlRegex = httpRegex,
+                urlHintRes = Res.string.cloud_server_url_hint,
+                setupHintRes = Res.string.cloud_help_google_photos,
+                credentialFields = emptyList(),
+                credentialsSatisfied = { true }
+            )
+        )
+
+        put(
+            ProviderType.GOOGLE_DRIVE,
+            ProviderUiDescriptor(
+                providerType = ProviderType.GOOGLE_DRIVE,
+                category = ProviderCategory.OWNCLOUD_VARIANT,
+                icon = Icons.Outlined.CloudQueue,
+                iconRes = Res.drawable.ic_provider_google_drive,
+                iconTinted = false,
+                urlRegex = httpRegex,
+                urlHintRes = Res.string.cloud_server_url_hint,
+                setupHintRes = Res.string.cloud_help_google_drive,
+                credentialFields = emptyList(),
+                credentialsSatisfied = { true }
+            )
+        )
+
+        put(
+            ProviderType.DROPBOX,
+            ProviderUiDescriptor(
+                providerType = ProviderType.DROPBOX,
+                category = ProviderCategory.OWNCLOUD_VARIANT,
+                icon = Icons.Outlined.CloudQueue,
+                iconRes = Res.drawable.ic_provider_dropbox,
+                iconTinted = false,
+                urlRegex = httpRegex,
+                urlHintRes = Res.string.cloud_server_url_hint,
+                setupHintRes = Res.string.cloud_help_dropbox,
+                credentialFields = emptyList(),
+                credentialsSatisfied = { true }
+            )
+        )
+
+        put(
+            ProviderType.MEGA,
+            ProviderUiDescriptor(
+                providerType = ProviderType.MEGA,
+                category = ProviderCategory.OWNCLOUD_VARIANT,
+                icon = Icons.Outlined.CloudQueue,
+                iconRes = Res.drawable.ic_provider_mega,
+                iconTinted = false,
+                urlRegex = httpRegex,
+                urlHintRes = Res.string.cloud_server_url_hint,
+                setupHintRes = Res.string.cloud_help_mega,
+                credentialFields = listOf(
+                    CredentialField(
+                        kind = CredentialFieldKind.USERNAME,
+                        labelRes = Res.string.cloud_email,
+                        keyboardType = KeyboardType.Email
+                    ),
+                    passwordField
+                ),
+                credentialsSatisfied = { it.username.isNotBlank() && it.password.isNotBlank() }
             )
         )
 

@@ -68,7 +68,7 @@ jobs:
 
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            cmake ninja-build pkg-config autoconf automake libtool nasm yasm make curl git tar patch python3 util-linux zstd
+            cmake ninja-build pkg-config autoconf automake libtool nasm yasm make curl git tar patch python3 util-linux zstd swig zip unzip
 
           {
             echo "ANDROID_HOME=$SDK_ROOT"
@@ -106,6 +106,8 @@ jobs:
             app/androidApp/src/main/cpp/rawcodec
             app/androidApp/src/main/cpp/zxingcpp
             app/androidApp/.cxx
+            app/cloud/mega/src/main/jniLibs/arm64-v8a
+            app/cloud/mega/src/swigGenerated
             build/native-downloads
           key: native-arm64-${{ steps.native-key.outputs.native_hash }}
           restore-keys: |
@@ -129,9 +131,13 @@ jobs:
               break
             fi
           done
+          mega_hash_file="app/cloud/mega/src/main/jniLibs/arm64-v8a/.prebuilt-hash"
+          if [ ! -f "$mega_hash_file" ] || [ "$(tr -d '[:space:]' < "$mega_hash_file")" != "$HASH" ] || [ ! -f "app/cloud/mega/src/swigGenerated/java/nz/mega/sdk/MegaNode.java" ]; then
+            all_fresh=0
+          fi
 
           if [ "$all_fresh" -eq 1 ]; then
-            echo "Layer A native prebuilts already match $HASH."
+            echo "Layer A native prebuilts (including MEGA) already match $HASH."
             echo "prebuilt_cache_hit=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
@@ -146,7 +152,19 @@ jobs:
                 printf '%s\n' "$HASH" > "$d/.prebuilt-hash"
               fi
             done
-            echo "prebuilt_cache_hit=true" >> "$GITHUB_OUTPUT"
+            if [ -f "app/cloud/mega/src/main/jniLibs/arm64-v8a/libmega.so" ]; then
+              printf '%s\n' "$HASH" > "app/cloud/mega/src/main/jniLibs/arm64-v8a/.prebuilt-hash"
+            fi
+            mega_ready=1
+            if [ ! -f "app/cloud/mega/src/main/jniLibs/arm64-v8a/libmega.so" ] || [ ! -f "app/cloud/mega/src/swigGenerated/java/nz/mega/sdk/MegaNode.java" ]; then
+              mega_ready=0
+            fi
+            if [ "$mega_ready" -eq 1 ]; then
+              echo "prebuilt_cache_hit=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "ci-native-cache lacked MEGA prebuilt; will build MEGA and update cache."
+              echo "prebuilt_cache_hit=false" >> "$GITHUB_OUTPUT"
+            fi
           else
             echo "Permanent cache asset $ASSET not yet in ci-native-cache; will build cleanly and upload."
             echo "prebuilt_cache_hit=false" >> "$GITHUB_OUTPUT"
@@ -165,6 +183,9 @@ jobs:
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
           CARTO_BASEMAP_KEY: ${{ secrets.CARTO_BASEMAP_KEY }}
+          GOOGLE_ANDROID_CLIENT_ID: ${{ secrets.GOOGLE_ANDROID_CLIENT_ID }}
+          DROPBOX_APP_KEY: ${{ secrets.DROPBOX_APP_KEY }}
+          DROPBOX_REDIRECT_URI: ${{ secrets.DROPBOX_REDIRECT_URI }}
         run: |
           set -euo pipefail
           for var in KEYSTORE_BASE64 KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
@@ -193,10 +214,43 @@ jobs:
             if [ -n "${CARTO_BASEMAP_KEY:-}" ]; then
               echo "CARTO_BASEMAP_KEY=$CARTO_BASEMAP_KEY"
             fi
+            if [ -n "${GOOGLE_ANDROID_CLIENT_ID:-}" ]; then
+              echo "GOOGLE_ANDROID_CLIENT_ID=$GOOGLE_ANDROID_CLIENT_ID"
+            fi
+            if [ -n "${DROPBOX_APP_KEY:-}" ]; then
+              echo "DROPBOX_APP_KEY=$DROPBOX_APP_KEY"
+            fi
+            if [ -n "${DROPBOX_REDIRECT_URI:-}" ]; then
+              echo "DROPBOX_REDIRECT_URI=$DROPBOX_REDIRECT_URI"
+            fi
           } >> "$GITHUB_ENV"
 
+          : > "$GITHUB_WORKSPACE/secrets.properties"
           if [ -n "${CARTO_BASEMAP_KEY:-}" ]; then
-            printf 'CARTO_BASEMAP_KEY=%s\n' "$CARTO_BASEMAP_KEY" > "$GITHUB_WORKSPACE/secrets.properties"
+            printf 'CARTO_BASEMAP_KEY=%s\n' "$CARTO_BASEMAP_KEY" >> "$GITHUB_WORKSPACE/secrets.properties"
+          fi
+          if [ -n "${GOOGLE_ANDROID_CLIENT_ID:-}" ]; then
+            printf 'GOOGLE_ANDROID_CLIENT_ID=%s\n' "$GOOGLE_ANDROID_CLIENT_ID" >> "$GITHUB_WORKSPACE/secrets.properties"
+          fi
+          if [ -n "${DROPBOX_APP_KEY:-}" ]; then
+            printf 'DROPBOX_APP_KEY=%s\n' "$DROPBOX_APP_KEY" >> "$GITHUB_WORKSPACE/secrets.properties"
+          fi
+          if [ -n "${DROPBOX_REDIRECT_URI:-}" ]; then
+            printf 'DROPBOX_REDIRECT_URI=%s\n' "$DROPBOX_REDIRECT_URI" >> "$GITHUB_WORKSPACE/secrets.properties"
+          fi
+
+      - name: Build MEGA official C++ SDK & SWIG bindings (arm64-v8a)
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          HASH="${{ steps.native-key.outputs.native_hash }}"
+          MEGA_HASH_FILE="app/cloud/mega/src/main/jniLibs/arm64-v8a/.prebuilt-hash"
+          if [ -f "$MEGA_HASH_FILE" ] && [ "$(tr -d '[:space:]' < "$MEGA_HASH_FILE")" = "$HASH" ] && [ -f "app/cloud/mega/src/main/jniLibs/arm64-v8a/libmega.so" ] && [ -f "app/cloud/mega/src/swigGenerated/java/nz/mega/sdk/MegaNode.java" ]; then
+            echo "MEGA SDK prebuilt cache hit ($HASH); skipping build."
+          else
+            chmod +x scripts/native/*.sh
+            bash scripts/native/build-mega.sh arm64-v8a
           fi
 
       - name: Extract version metadata
@@ -242,6 +296,8 @@ jobs:
             app/androidApp/src/main/cpp/rawcodec
             app/androidApp/src/main/cpp/zxingcpp
             app/androidApp/.cxx
+            app/cloud/mega/src/main/jniLibs/arm64-v8a
+            app/cloud/mega/src/swigGenerated
             build/native-downloads
           key: native-arm64-${{ steps.native-key.outputs.native_hash }}
 
@@ -260,7 +316,9 @@ jobs:
             app/androidApp/src/main/cpp/jp2codec/arm64-v8a \
             app/androidApp/src/main/cpp/jxlcodec/arm64-v8a \
             app/androidApp/src/main/cpp/rawcodec/arm64-v8a \
-            app/androidApp/src/main/cpp/zxingcpp/arm64-v8a
+            app/androidApp/src/main/cpp/zxingcpp/arm64-v8a \
+            app/cloud/mega/src/main/jniLibs/arm64-v8a \
+            app/cloud/mega/src/swigGenerated
           ls -lh "$TAR_PATH"
 
           if ! gh release view ci-native-cache >/dev/null 2>&1; then

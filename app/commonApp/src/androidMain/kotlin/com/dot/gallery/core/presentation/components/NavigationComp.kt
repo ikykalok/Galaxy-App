@@ -131,6 +131,7 @@ import com.dot.gallery.core.logging.AppLog
 import com.dot.gallery.cloud.core.ProviderType
 import com.dot.gallery.cloud.ui.CloudAccountsScreen
 import com.dot.gallery.cloud.ui.CloudAddServerScreen
+import com.dot.gallery.cloud.ui.browser.CloudMediaBrowserScreen
 import com.dot.gallery.cloud.ui.CloudUploadSettingsScreen
 import com.dot.gallery.cloud.ui.archive.CloudArchiveScreen
 import com.dot.gallery.cloud.ui.backup.BackupOptionsScreen
@@ -1551,6 +1552,20 @@ fun NavigationComp(
             composable(Screen.CloudAccountsScreen()) {
                 CloudAccountsScreen()
             }
+            composable(
+                route = Screen.CloudMediaBrowserScreen.configId(),
+                arguments = listOf(
+                    navArgument(name = "configId") {
+                        type = NavType.LongType
+                        defaultValue = -1L
+                    }
+                )
+            ) { backStackEntry ->
+                val configId = remember(backStackEntry) {
+                    backStackEntry.arguments?.getLong("configId") ?: -1L
+                }
+                CloudMediaBrowserScreen(configId = configId)
+            }
             // Legacy/debug-only route: cloud media lives in the unified timeline. Keep old deep
             // links working now that the standalone cloud timeline screen is gone.
             composable(Screen.CloudTimelineScreen()) {
@@ -1577,7 +1592,12 @@ fun NavigationComp(
                 }
                 CloudAddServerScreen(
                     providerType = type,
-                    onSaved = { navController.navigateUp() }
+                    onSaved = { navController.navigateUp() },
+                    onConnectedToBrowser = { newConfigId ->
+                        navController.navigate(Screen.CloudMediaBrowserScreen.configId(newConfigId)) {
+                            popUpTo(Screen.CloudAddServerScreen.providerType()) { inclusive = true }
+                        }
+                    }
                 )
             }
             composable(

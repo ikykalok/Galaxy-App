@@ -256,6 +256,10 @@ sealed class Screen(val route: String) {
     data object StoryCardsSettingsScreen : Screen("story_cards_settings_screen")
 
     data object CloudAccountsScreen : Screen("cloud_accounts_screen")
+    data object CloudMediaBrowserScreen : Screen("cloud_media_browser_screen") {
+        fun configId() = "$route?configId={configId}"
+        fun configId(id: Long) = "$route?configId=$id"
+    }
     data object CloudTimelineScreen : Screen("cloud_timeline_screen")
     data object CloudAddServerScreen : Screen("cloud_add_server_screen") {
         fun providerType() = "$route?providerType={providerType}"

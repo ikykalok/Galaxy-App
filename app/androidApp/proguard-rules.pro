@@ -95,6 +95,24 @@
 -keep class com.dot.gallery.cloud.core.** { *; }
 -keep class com.dot.gallery.cloud.image.** { *; }
 
+# Google Play Services Auth / Identity AuthorizationClient
+-keep class com.google.android.gms.auth.api.identity.** { *; }
+-keep class com.google.android.gms.common.api.** { *; }
+-dontwarn com.google.android.gms.**
+
+# Dropbox Core & Android SDK (PKCE OAuth2 + Jackson JSON models)
+-keep class com.dropbox.core.** { *; }
+-keepclassmembers class com.dropbox.core.** { *; }
+-dontwarn com.dropbox.core.**
+-dontwarn com.fasterxml.jackson.**
+-dontwarn okio.**
+
+# MEGA Official C++ SDK JNI classes
+-keep class nz.mega.sdk.** { *; }
+-keep interface nz.mega.sdk.** { *; }
+-keepclassmembers class nz.mega.sdk.** { *; }
+-dontwarn nz.mega.sdk.**
+
 -dontwarn javax.el.BeanELResolver
 -dontwarn javax.el.ELContext
 -dontwarn javax.el.ELResolver

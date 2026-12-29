@@ -15,6 +15,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Cloud
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material.icons.outlined.WifiOff
 import androidx.compose.material3.CircularProgressIndicator
@@ -61,7 +62,11 @@ import com.dot.gallery.generated.resources.cloud_connected
 import com.dot.gallery.generated.resources.cloud_disconnected
 import com.dot.gallery.generated.resources.cloud_error
 import com.dot.gallery.generated.resources.cloud_lan_offline_warning
+import com.dot.gallery.generated.resources.cloud_provider_desc_dropbox
+import com.dot.gallery.generated.resources.cloud_provider_desc_google_drive
+import com.dot.gallery.generated.resources.cloud_provider_desc_google_photos
 import com.dot.gallery.generated.resources.cloud_provider_desc_immich
+import com.dot.gallery.generated.resources.cloud_provider_desc_mega
 import com.dot.gallery.generated.resources.cloud_provider_desc_nextcloud
 import com.dot.gallery.generated.resources.cloud_provider_desc_nfs
 import com.dot.gallery.generated.resources.cloud_provider_desc_owncloud
@@ -95,6 +100,7 @@ data class CloudAccountsContentState(
 
 data class CloudAccountsContentActions(
     val onAdd: (ProviderType) -> Unit = {},
+    val onBrowse: (Long) -> Unit = {},
     val onSettings: (Long) -> Unit = {},
     val onSync: (Long) -> Unit = {},
 )
@@ -135,6 +141,7 @@ fun CloudAccountsContent(
                         syncedCount = state.assetCounts[config.id] ?: 0,
                         version = state.serverVersions[config.id],
                         position = positionOf(index, state.configs.size),
+                        onBrowse = { actions.onBrowse(config.id) },
                         onSettings = { actions.onSettings(config.id) },
                         onSync = { actions.onSync(config.id) },
                     )
@@ -197,6 +204,7 @@ private fun AccountRow(
     syncedCount: Int,
     version: String?,
     position: Position,
+    onBrowse: () -> Unit,
     onSettings: () -> Unit,
     onSync: () -> Unit,
 ) {
@@ -219,6 +227,12 @@ private fun AccountRow(
         append('\n')
         withStyle(SpanStyle(color = statusColor)) { append(status) }
     }
+    val openBrowserDirectly = config.providerType in setOf(
+        ProviderType.GOOGLE_PHOTOS,
+        ProviderType.GOOGLE_DRIVE,
+        ProviderType.DROPBOX,
+        ProviderType.MEGA
+    )
     SettingsItem(
         item = SettingsEntity.Preference(
             icon = Icons.Outlined.Cloud,
@@ -226,15 +240,25 @@ private fun AccountRow(
             summary = summary.text,
             summaryAnnotated = summary,
             screenPosition = position,
-            onClick = onSettings,
+            onClick = if (openBrowserDirectly) onBrowse else onSettings,
         ),
         customIcon = { _, _, _ -> ProviderBadge(providerType = config.providerType) },
         customTrailingContent = {
-            IconButton(onClick = onSync, enabled = !isSyncing) {
-                if (isSyncing) {
-                    CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
-                } else {
-                    Icon(Icons.Outlined.Sync, contentDescription = stringResource(Res.string.cloud_sync_now))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (openBrowserDirectly) {
+                    IconButton(onClick = onSettings) {
+                        Icon(
+                            Icons.Outlined.Settings,
+                            contentDescription = stringResource(Res.string.cloud_add_provider, config.providerType.displayName)
+                        )
+                    }
+                }
+                IconButton(onClick = onSync, enabled = !isSyncing) {
+                    if (isSyncing) {
+                        CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                    } else {
+                        Icon(Icons.Outlined.Sync, contentDescription = stringResource(Res.string.cloud_sync_now))
+                    }
                 }
             }
         },
@@ -245,6 +269,10 @@ private fun AccountRow(
 private fun ProviderRow(providerType: ProviderType, position: Position, onAdd: () -> Unit) {
     val description = when (providerType) {
         ProviderType.IMMICH -> stringResource(Res.string.cloud_provider_desc_immich)
+        ProviderType.GOOGLE_PHOTOS -> stringResource(Res.string.cloud_provider_desc_google_photos)
+        ProviderType.GOOGLE_DRIVE -> stringResource(Res.string.cloud_provider_desc_google_drive)
+        ProviderType.DROPBOX -> stringResource(Res.string.cloud_provider_desc_dropbox)
+        ProviderType.MEGA -> stringResource(Res.string.cloud_provider_desc_mega)
         ProviderType.NEXTCLOUD -> stringResource(Res.string.cloud_provider_desc_nextcloud)
         ProviderType.OWNCLOUD -> stringResource(Res.string.cloud_provider_desc_owncloud)
         ProviderType.WEBDAV -> stringResource(Res.string.cloud_provider_desc_webdav)
