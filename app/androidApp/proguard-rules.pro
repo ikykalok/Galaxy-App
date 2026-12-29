@@ -106,6 +106,16 @@
 -dontwarn com.dropbox.core.**
 -dontwarn com.fasterxml.jackson.**
 -dontwarn okio.**
+-dontwarn javax.servlet.**
+-dontwarn jakarta.servlet.**
+-dontwarn com.google.appengine.**
+-dontwarn org.apache.http.**
+
+# Unified Cloud Providers (Google Photos, Google Drive, Dropbox, MEGA)
+-keep class com.dot.gallery.cloud.unified.** { *; }
+-keep class com.dot.gallery.cloud.google.** { *; }
+-keep class com.dot.gallery.cloud.dropbox.** { *; }
+-keep class com.dot.gallery.cloud.mega.** { *; }
 
 # MEGA Official C++ SDK JNI classes
 -keep class nz.mega.sdk.** { *; }

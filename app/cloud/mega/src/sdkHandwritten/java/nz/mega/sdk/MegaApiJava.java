@@ -241,18 +241,18 @@ public class MegaApiJava {
     public final static int ORDER_MEDIATS_ASC = MegaApi.ORDER_MEDIATS_ASC;
     public final static int ORDER_MEDIATS_DESC = MegaApi.ORDER_MEDIATS_DESC;
 
-    public final static int TCP_SERVER_DENY_ALL = MegaApi.TCP_SERVER_DENY_ALL;
-    public final static int TCP_SERVER_ALLOW_ALL = MegaApi.TCP_SERVER_ALLOW_ALL;
-    public final static int TCP_SERVER_ALLOW_CREATED_LOCAL_LINKS = MegaApi.TCP_SERVER_ALLOW_CREATED_LOCAL_LINKS;
-    public final static int TCP_SERVER_ALLOW_LAST_LOCAL_LINK = MegaApi.TCP_SERVER_ALLOW_LAST_LOCAL_LINK;
+    public final static int TCP_SERVER_DENY_ALL = -1;
+    public final static int TCP_SERVER_ALLOW_ALL = 0;
+    public final static int TCP_SERVER_ALLOW_CREATED_LOCAL_LINKS = 1;
+    public final static int TCP_SERVER_ALLOW_LAST_LOCAL_LINK = 2;
 
-    public final static int HTTP_SERVER_DENY_ALL = MegaApi.HTTP_SERVER_DENY_ALL;
-    public final static int HTTP_SERVER_ALLOW_ALL = MegaApi.HTTP_SERVER_ALLOW_ALL;
-    public final static int HTTP_SERVER_ALLOW_CREATED_LOCAL_LINKS = MegaApi.HTTP_SERVER_ALLOW_CREATED_LOCAL_LINKS;
-    public final static int HTTP_SERVER_ALLOW_LAST_LOCAL_LINK = MegaApi.HTTP_SERVER_ALLOW_LAST_LOCAL_LINK;
+    public final static int HTTP_SERVER_DENY_ALL = -1;
+    public final static int HTTP_SERVER_ALLOW_ALL = 0;
+    public final static int HTTP_SERVER_ALLOW_CREATED_LOCAL_LINKS = 1;
+    public final static int HTTP_SERVER_ALLOW_LAST_LOCAL_LINK = 2;
 
-    public final static int LOCAL_LINK_TTL_NEVER = MegaApi.LOCAL_LINK_TTL_NEVER;
-    public final static int LOCAL_LINK_TTL_DEFAULT = MegaApi.LOCAL_LINK_TTL_DEFAULT;
+    public final static int LOCAL_LINK_TTL_NEVER = -1;
+    public final static int LOCAL_LINK_TTL_DEFAULT = 0;
 
     public final static int FILE_TYPE_DEFAULT = MegaApi.FILE_TYPE_DEFAULT;
     public final static int FILE_TYPE_PHOTO = MegaApi.FILE_TYPE_PHOTO;
@@ -10289,7 +10289,7 @@ public class MegaApiJava {
      * @return True if the server is ready, false if the initialization failed
      */
     public boolean httpServerStart(boolean localOnly, int port) {
-        return megaApi.httpServerStart(localOnly, port);
+        return false;
     }
 
     /**
@@ -10325,7 +10325,7 @@ public class MegaApiJava {
      * @return True if the server is ready, false if the initialization failed
      */
     public boolean httpServerStart(boolean localOnly) {
-        return megaApi.httpServerStart(localOnly);
+        return false;
     }
 
     /**
@@ -10360,7 +10360,7 @@ public class MegaApiJava {
      * @return True if the server is ready, false if the initialization failed
      */
     public boolean httpServerStart() {
-        return megaApi.httpServerStart();
+        return false;
     }
 
     /**
@@ -10370,7 +10370,6 @@ public class MegaApiJava {
      * If the HTTP proxy server isn't running, this functions does nothing
      */
     public void httpServerStop() {
-        megaApi.httpServerStop();
     }
 
     /**
@@ -10379,7 +10378,7 @@ public class MegaApiJava {
      * @return 0 if the server is not running. Otherwise the port in which it's listening to
      */
     public int httpServerIsRunning() {
-        return megaApi.httpServerIsRunning();
+        return 0;
     }
 
     /**
@@ -10389,7 +10388,7 @@ public class MegaApiJava {
      * If it's started and listening on all network interfaces, this function returns false
      */
     public boolean httpServerIsLocalOnly() {
-        return megaApi.httpServerIsLocalOnly();
+        return true;
     }
 
     /**
@@ -10403,7 +10402,6 @@ public class MegaApiJava {
      * @param enable true to allow to server files, false to forbid it
      */
     public void httpServerEnableFileServer(boolean enable) {
-        megaApi.httpServerEnableFileServer(enable);
     }
 
     /**
@@ -10417,7 +10415,7 @@ public class MegaApiJava {
      * @return true if it's allowed to serve files, otherwise false
      */
     public boolean httpServerIsFileServerEnabled() {
-        return megaApi.httpServerIsFileServerEnabled();
+        return false;
     }
 
     /**
@@ -10431,7 +10429,6 @@ public class MegaApiJava {
      * @param enable true to allow to server folders, false to forbid it
      */
     public void httpServerEnableFolderServer(boolean enable) {
-        megaApi.httpServerEnableFolderServer(enable);
     }
 
     /**
@@ -10445,7 +10442,7 @@ public class MegaApiJava {
      * @return true if it's allowed to serve folders, otherwise false
      */
     public boolean httpServerIsFolderServerEnabled() {
-        return megaApi.httpServerIsFolderServerEnabled();
+        return false;
     }
 
     /**
@@ -10490,7 +10487,6 @@ public class MegaApiJava {
      * @param mode Required state for the restricted mode of the HTTP proxy server
      */
     public void httpServerSetRestrictedMode(int mode) {
-        megaApi.httpServerSetRestrictedMode(mode);
     }
 
     /**
@@ -10526,7 +10522,7 @@ public class MegaApiJava {
      * @return State of the restricted mode of the HTTP proxy server
      */
     public int httpServerGetRestrictedMode() {
-        return megaApi.httpServerGetRestrictedMode();
+        return HTTP_SERVER_DENY_ALL;
     }
 
     /**
@@ -10555,7 +10551,6 @@ public class MegaApiJava {
      * @param enable True to enable subtitles support, false to disable it
      */
     public void httpServerEnableSubtitlesSupport(boolean enable) {
-        megaApi.httpServerEnableSubtitlesSupport(enable);
     }
 
     /**
@@ -10568,7 +10563,7 @@ public class MegaApiJava {
      * @return true of the support for subtitles is enabled, otherwise false
      */
     public boolean httpServerIsSubtitlesSupportEnabled() {
-        return megaApi.httpServerIsSubtitlesSupportEnabled();
+        return false;
     }
 
     /**
@@ -10595,7 +10590,6 @@ public class MegaApiJava {
      * @param listener Listener to receive information about the HTTP proxy server
      */
     public void httpServerAddListener(MegaTransferListenerInterface listener) {
-        megaApi.httpServerAddListener(createDelegateHttpServerListener(listener, false));
     }
 
     /**
@@ -10604,21 +10598,14 @@ public class MegaApiJava {
      * @param listener Listener that won't continue receiving information
      */
     public void httpServerRemoveListener(MegaTransferListenerInterface listener) {
-        ArrayList<DelegateMegaTransferListener> listenersToRemove = new ArrayList<>();
-
         synchronized (activeHttpServerListeners) {
             Iterator<DelegateMegaTransferListener> it = activeHttpServerListeners.iterator();
             while (it.hasNext()) {
                 DelegateMegaTransferListener delegate = it.next();
                 if (delegate.getUserListener() == listener) {
-                    listenersToRemove.add(delegate);
                     it.remove();
                 }
             }
-        }
-
-        for (int i = 0; i < listenersToRemove.size(); i++) {
-            megaApi.httpServerRemoveListener(listenersToRemove.get(i));
         }
     }
 
@@ -10656,7 +10643,7 @@ public class MegaApiJava {
      */
     @Nullable
     public String httpServerGetLocalLink(MegaNode node) {
-        return megaApi.httpServerGetLocalLink(node);
+        return null;
     }
 
     /**
@@ -10669,7 +10656,6 @@ public class MegaApiJava {
      * @param handle Handle of the node to stop serving
      */
     public void httpServerRemoveAllowedNode(long handle) {
-        megaApi.httpServerRemoveAllowedNode(handle);
     }
 
     /**
@@ -10686,7 +10672,7 @@ public class MegaApiJava {
      */
     @Nullable
     public String httpServerGetLocalLinkToken(long handle) {
-        return megaApi.httpServerGetLocalLinkToken(handle);
+        return null;
     }
 
     /**
@@ -10712,7 +10698,7 @@ public class MegaApiJava {
      * @return MegaError::API_OK if the node is authorised with the token, otherwise an error
      */
     public int httpServerRestoreLocalLink(long handle, String token) {
-        return megaApi.httpServerRestoreLocalLink(handle, token);
+        return -1;
     }
 
     /**
@@ -10742,7 +10728,6 @@ public class MegaApiJava {
      *                   internal default value
      */
     public void httpServerSetMaxBufferSize(int bufferSize) {
-        megaApi.httpServerSetMaxBufferSize(bufferSize);
     }
 
     /**
@@ -10753,7 +10738,7 @@ public class MegaApiJava {
      * @return Maximum size of the internal buffer size (in bytes)
      */
     public int httpServerGetMaxBufferSize() {
-        return megaApi.httpServerGetMaxBufferSize();
+        return 0;
     }
 
     /**
@@ -10782,7 +10767,6 @@ public class MegaApiJava {
      *                   a number <= 0 to use the internal default value
      */
     public void httpServerSetMaxOutputSize(int outputSize) {
-        megaApi.httpServerSetMaxOutputSize(outputSize);
     }
 
     /**
@@ -10793,7 +10777,7 @@ public class MegaApiJava {
      * @return Maximum size of the packets sent to clients (in bytes)
      */
     public int httpServerGetMaxOutputSize() {
-        return megaApi.httpServerGetMaxOutputSize();
+        return 0;
     }
 
     /**
@@ -10824,7 +10808,6 @@ public class MegaApiJava {
      *                   MegaApiJava.LOCAL_LINK_TTL_NEVER.
      */
     public void httpServerSetLinkTtl(int ttlSeconds) {
-        megaApi.httpServerSetLinkTtl(ttlSeconds);
     }
 
     /**
@@ -10837,7 +10820,7 @@ public class MegaApiJava {
      * never as MegaApiJava.LOCAL_LINK_TTL_DEFAULT.
      */
     public int httpServerGetLinkTtl() {
-        return megaApi.httpServerGetLinkTtl();
+        return LOCAL_LINK_TTL_NEVER;
     }
 
     /**
