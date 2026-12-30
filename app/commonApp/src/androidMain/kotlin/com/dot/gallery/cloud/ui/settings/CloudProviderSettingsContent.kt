@@ -260,7 +260,8 @@ fun CloudProviderSettingsContent(
                 ProviderType.GOOGLE_PHOTOS,
                 ProviderType.GOOGLE_DRIVE,
                 ProviderType.DROPBOX,
-                ProviderType.MEGA
+                ProviderType.MEGA,
+                ProviderType.TELE2DRIVE
             )
         ) {
             add(

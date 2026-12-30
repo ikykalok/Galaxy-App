@@ -192,6 +192,8 @@ kotlin {
                 api(libs.androidx.browser)
                 api(libs.dropbox.core.sdk)
                 api(libs.dropbox.android.sdk)
+                api(libs.tdlib.core)
+                api(libs.zxing.core)
             }
         }
 

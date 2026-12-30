@@ -18,6 +18,7 @@ import com.dot.gallery.cloud.google.GoogleDriveCloudProvider
 import com.dot.gallery.cloud.google.GooglePhotosCloudProvider
 import com.dot.gallery.cloud.google.GooglePhotosPickerSession
 import com.dot.gallery.cloud.mega.MegaCloudProvider
+import com.dot.gallery.cloud.tele2drive.Tele2DriveCloudProvider
 import com.dot.gallery.cloud.unified.CloudAccountDetails
 import com.dot.gallery.cloud.unified.CloudBinaryContentProvider
 import com.dot.gallery.cloud.unified.CloudCredentialStore
@@ -88,7 +89,10 @@ data class CloudMediaBrowserUiState(
     val canUpload: Boolean = false,
     val canDeleteRemote: Boolean = false,
     val canMoveRemote: Boolean = false,
-    val isGooglePhotos: Boolean = false
+    val isGooglePhotos: Boolean = false,
+    val isTele2Drive: Boolean = false,
+    val tele2driveEncrypted: Boolean = false,
+    val tele2driveUnlocked: Boolean = true
 ) {
     val currentFolderId: String? get() = breadcrumbs.lastOrNull()?.folderId
 
@@ -145,6 +149,7 @@ class CloudMediaBrowserViewModel @Inject constructor(
             val allAccounts = configDao.getAll().first().filter { it.isActive && it.id != configId }
             val details = provider.getAccountInfo().getOrNull()
 
+            val t2d = provider as? Tele2DriveCloudProvider
             _uiState.value = _uiState.value.copy(
                 configId = configId,
                 accountTitle = entity.displayName.ifBlank { entity.providerType.displayName },
@@ -156,7 +161,10 @@ class CloudMediaBrowserViewModel @Inject constructor(
                 canUpload = provider.supportsUpload,
                 canDeleteRemote = provider.supportsDelete,
                 canMoveRemote = provider.supportsMove,
-                isGooglePhotos = entity.providerType == ProviderType.GOOGLE_PHOTOS
+                isGooglePhotos = entity.providerType == ProviderType.GOOGLE_PHOTOS,
+                isTele2Drive = entity.providerType == ProviderType.TELE2DRIVE,
+                tele2driveEncrypted = t2d?.hasRemoteEncryption() == true,
+                tele2driveUnlocked = t2d?.isEncryptionUnlocked() != false
             )
             loadFolderContent(provider, folderId = null)
         }
@@ -668,6 +676,79 @@ class CloudMediaBrowserViewModel @Inject constructor(
                         errorMessage = err.message ?: "Import failed"
                     )
                 }
+        }
+    }
+
+    fun importTele2DriveMedia() {
+        val state = _uiState.value
+        viewModelScope.launch {
+            val provider = resolveOrRegisterProvider(state.configId) as? Tele2DriveCloudProvider ?: return@launch
+            _uiState.value = _uiState.value.copy(
+                isBusyAction = true,
+                busyMessage = "Scanning Saved Messages & Telegram channels for media..."
+            )
+            provider.importExistingTelegramMedia()
+                .onSuccess { count ->
+                    _uiState.value = _uiState.value.copy(
+                        isBusyAction = false,
+                        busyMessage = null,
+                        tele2driveEncrypted = provider.hasRemoteEncryption(),
+                        tele2driveUnlocked = provider.isEncryptionUnlocked(),
+                        infoMessage = if (count > 0) {
+                            "Imported $count new media item(s) from Telegram"
+                        } else {
+                            "Telegram media index is already up to date"
+                        }
+                    )
+                    loadFolderContent(provider, state.currentFolderId)
+                }
+                .onFailure { err ->
+                    _uiState.value = _uiState.value.copy(
+                        isBusyAction = false,
+                        busyMessage = null,
+                        errorMessage = err.message ?: "Telegram media import failed"
+                    )
+                }
+        }
+    }
+
+    fun applyTele2DriveEncryptionPassphrase(passphrase: String) {
+        val state = _uiState.value
+        if (passphrase.isBlank()) {
+            _uiState.value = _uiState.value.copy(errorMessage = "Enter an encryption password.")
+            return
+        }
+        viewModelScope.launch {
+            val provider = resolveOrRegisterProvider(state.configId) as? Tele2DriveCloudProvider ?: return@launch
+            val unlockingExisting = provider.hasRemoteEncryption()
+            _uiState.value = _uiState.value.copy(
+                isBusyAction = true,
+                busyMessage = if (unlockingExisting) "Unlocking Tele2Drive encryption..." else "Enabling Tele2Drive AES-256-CTR encryption..."
+            )
+            val res = if (unlockingExisting) {
+                provider.unlockEncryption(passphrase)
+            } else {
+                provider.enableEncryption(passphrase)
+            }
+            res.onSuccess {
+                _uiState.value = _uiState.value.copy(
+                    isBusyAction = false,
+                    busyMessage = null,
+                    tele2driveEncrypted = provider.hasRemoteEncryption(),
+                    tele2driveUnlocked = provider.isEncryptionUnlocked(),
+                    infoMessage = if (unlockingExisting) {
+                        "Tele2Drive encrypted files unlocked"
+                    } else {
+                        "Tele2Drive AES-256-CTR encryption enabled for future uploads"
+                    }
+                )
+            }.onFailure { err ->
+                _uiState.value = _uiState.value.copy(
+                    isBusyAction = false,
+                    busyMessage = null,
+                    errorMessage = err.message ?: "Failed to verify Tele2Drive encryption password"
+                )
+            }
         }
     }
 

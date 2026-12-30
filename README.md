@@ -7,7 +7,7 @@
 [![License](https://img.shields.io/badge/License-Apache--2.0-2A2825)](./LICENSE)
 
 - **Package ID:** `com.ikykalok.Galaxy`
-- **Latest Version:** `v1.0.10`
+- **Latest Version:** `v1.0.11`
 - **Minimum Requirement:** Android 10 / 11+ (`arm64-v8a`)
 - **Maintainer:** Alok ([`ikykalok`](https://github.com/ikykalok))
 
@@ -16,7 +16,7 @@
 ## Key Features
 
 - **Private & On-Device First:** Your local photos and videos stay on your device, with an encrypted Vault & Private Folder.
-- **Unified Multi-Cloud Integration:** Connect and browse **Google Photos** (privacy-first Picker API), **Google Drive**, **Dropbox** (OAuth 2.0 PKCE), **MEGA** (official end-to-end encrypted C++ SDK with 2FA support), plus self-hosted **Immich**, **Nextcloud**, **ownCloud**, **WebDAV**, **SMB**, and **NFS** — strictly filtered to show **only photos, videos, and folders**, with Keystore AES-256-GCM credential protection and **streaming cross-cloud copy/move transfers**.
+- **Unified Multi-Cloud Integration:** Connect and browse **Tele2Drive** (unlimited private Telegram cloud drive via TDLib with QR/Phone/2FA login, 1900 MiB splitting, and optional AES-256-CTR vault), **Google Photos** (privacy-first Picker API), **Google Drive**, **Dropbox** (OAuth 2.0 PKCE), **MEGA** (official end-to-end encrypted C++ SDK with 2FA support), plus self-hosted **Immich**, **Nextcloud**, **ownCloud**, **WebDAV**, **SMB**, and **NFS** — strictly filtered to show **only photos, videos, and folders**, with Keystore AES-256-GCM credential protection and **streaming cross-cloud copy/move transfers**.
 - **Rich Theme Suite & Organic Ink Transitions:** Choose from 9 curated themes — `Light` (default), `Dark`, `AMOLED`, `Follow system`, `NOTHING`, `NOTHING LIGHT`, `Monochrome`, `Monochrome OLED`, and the editorial `NoType` theme — alongside Material You `Dynamic` colour support and an interactive **Organic Ink-Spread** transition (`0.1s`–`5.0s`, default `1.5s`) with a custom **Toggle-Squash** switch.
 - **Custom App Fonts:** Live app-wide typography switching across `System Default`, `Google Sans`, `Sans Flex`, `Outfit`, and `Plus Jakarta Sans`, plus **Import Custom Font** support for custom `.ttf` / `.otf` files.
 - **60+ Custom App Icons & Custom Home Icon:** Switch between 60+ uncropped curated launcher icons with a crisp preview confirmation dialog, or create a **Custom Icon** home-screen shortcut straight from your gallery.
@@ -30,7 +30,7 @@
 
 Download the latest signed APK directly from [GitHub Releases](https://github.com/ikykalok/Galaxy-App/releases/latest):
 
-1. Open the [latest release page](https://github.com/ikykalok/Galaxy-App/releases/latest) and download `Galaxy v1.0.10.apk`.
+1. Open the [latest release page](https://github.com/ikykalok/Galaxy-App/releases/latest) and download `Galaxy v1.0.11.apk`.
 2. Install the APK on your `arm64-v8a` Android device.
 3. All official **Galaxy** releases are signed with the same permanent release certificate (`versionCode` monotonically incremented), so new versions install seamlessly over existing installs without uninstalling or losing data.
 
@@ -71,3 +71,4 @@ Galaxy is licensed under the **Apache License, Version 2.0** — see [LICENSE](.
 
 - Galaxy is a customized derivative distribution built on open-source Android Gallery components originally licensed under the Apache License, Version 2.0.
 - MEGA integration incorporates the official **MEGA SDK (`meganz/sdk`)**, licensed under the **Simplified (2-clause) BSD License** — Copyright (c) Mega Limited, Auckland, New Zealand.
+- Tele2Drive integration incorporates **TDLib** (`tdlib-android`), licensed under the **Boost Software License 1.0**.

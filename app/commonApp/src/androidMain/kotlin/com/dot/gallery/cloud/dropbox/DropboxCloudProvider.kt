@@ -2,6 +2,7 @@ package com.dot.gallery.cloud.dropbox
 
 import android.content.Context
 import com.dot.gallery.BuildConfig
+import com.dot.gallery.cloud.core.CloudAlbum
 import com.dot.gallery.cloud.core.CloudServerConfig
 import com.dot.gallery.cloud.core.ConnectionState
 import com.dot.gallery.cloud.core.Disconnectable
@@ -16,7 +17,11 @@ import com.dot.gallery.cloud.unified.CloudMediaFilter
 import com.dot.gallery.cloud.unified.CloudMediaItem
 import com.dot.gallery.cloud.unified.CloudPageResult
 import com.dot.gallery.cloud.unified.DropboxSecret
+import com.dot.gallery.core.Resource
+import com.dropbox.core.DbxException
 import com.dropbox.core.DbxRequestConfig
+import com.dropbox.core.RateLimitException
+import com.dropbox.core.InvalidAccessTokenException
 import com.dropbox.core.android.Auth
 import com.dropbox.core.oauth.DbxCredential
 import com.dropbox.core.v2.DbxClientV2
@@ -31,6 +36,9 @@ import com.dropbox.core.v2.files.VideoMetadata
 import com.dropbox.core.v2.files.WriteMode
 import com.dropbox.core.v2.files.ThumbnailSize as DbxThumbnailSize
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -68,7 +76,17 @@ class DropboxCloudProvider(
     private var cachedCredential: DbxCredential? = null
 
     private fun requestConfig(): DbxRequestConfig =
-        DbxRequestConfig.newBuilder("Galaxy/${BuildConfig.VERSION_NAME.ifBlank { "1.0.10" }}").build()
+        DbxRequestConfig.newBuilder("Galaxy/${BuildConfig.VERSION_NAME.ifBlank { "1.0.11" }}").build()
+
+    private suspend fun <T> withAuthRetry(block: (DbxClientV2) -> T): T {
+        val firstClient = getClient()
+        return try {
+            block(firstClient)
+        } catch (_: InvalidAccessTokenException) {
+            refreshToken()
+            block(getClient())
+        }
+    }
 
     override fun configure(config: CloudServerConfig) {
         super.configure(config)
@@ -155,16 +173,17 @@ class DropboxCloudProvider(
         pageSize: Int
     ): Result<CloudPageResult<CloudMediaItem>> = withContext(Dispatchers.IO) {
         runCatching {
-            val client = getClient()
             val normalizedPath = normalizeFolderPath(folderId)
-            val result = if (pageToken.isNullOrBlank()) {
-                client.files().listFolderBuilder(normalizedPath)
-                    .withRecursive(folderId.isNullOrBlank())
-                    .withIncludeMediaInfo(true)
-                    .withLimit(pageSize.coerceIn(1, 500).toLong())
-                    .start()
-            } else {
-                client.files().listFolderContinue(pageToken)
+            val result = withAuthRetry { client ->
+                if (pageToken.isNullOrBlank()) {
+                    client.files().listFolderBuilder(normalizedPath)
+                        .withRecursive(folderId.isNullOrBlank())
+                        .withIncludeMediaInfo(true)
+                        .withLimit(pageSize.coerceIn(1, 500).toLong())
+                        .start()
+                } else {
+                    client.files().listFolderContinue(pageToken)
+                }
             }
 
             val items = result.entries
@@ -177,20 +196,87 @@ class DropboxCloudProvider(
         }
     }
 
+    override fun getRemoteAlbums(): Flow<Resource<List<CloudAlbum>>> = flow {
+        try {
+            val client = try {
+                getClient().also { /* ensure token valid */ }
+            } catch (_: InvalidAccessTokenException) {
+                refreshToken()
+                getClient()
+            }
+            val foldersByPath = LinkedHashMap<String, FolderMetadata>()
+            val mediaCountByFolder = HashMap<String, Int>()
+            val coverByFolder = HashMap<String, Pair<String, Long>>()
+
+            var res = client.files().listFolderBuilder("")
+                .withRecursive(true)
+                .withIncludeMediaInfo(true)
+                .withLimit(1000L)
+                .start()
+            while (true) {
+                for (entry in res.entries) {
+                    when (entry) {
+                        is FolderMetadata -> {
+                            val key = (entry.pathLower ?: entry.pathDisplay ?: "").trimEnd('/')
+                            if (key.isNotEmpty()) foldersByPath[key] = entry
+                        }
+                        is FileMetadata -> {
+                            if (CloudMediaFilter.isMediaFile(entry.name, null)) {
+                                val remotePath = entry.pathLower ?: entry.pathDisplay ?: continue
+                                val parent = remotePath.substringBeforeLast('/', "").trimEnd('/')
+                                if (parent.isNotEmpty()) {
+                                    mediaCountByFolder[parent] = (mediaCountByFolder[parent] ?: 0) + 1
+                                    val ts = entry.serverModified?.time ?: entry.clientModified?.time ?: 0L
+                                    val prev = coverByFolder[parent]
+                                    if (prev == null || ts > prev.second) {
+                                        coverByFolder[parent] = remotePath to ts
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                if (!res.hasMore) break
+                res = client.files().listFolderContinue(res.cursor)
+            }
+
+            val allFolderKeys = (foldersByPath.keys + mediaCountByFolder.keys).toSet()
+            val albums = allFolderKeys.mapNotNull { key ->
+                val count = mediaCountByFolder[key] ?: 0
+                if (count <= 0) return@mapNotNull null
+                val meta = foldersByPath[key]
+                val cover = coverByFolder[key]
+                CloudAlbum(
+                    remoteId = key,
+                    providerType = providerType,
+                    serverConfigId = configId,
+                    name = meta?.name ?: key.substringAfterLast('/'),
+                    assetCount = count,
+                    thumbnailAssetId = cover?.first,
+                    updatedAt = cover?.second ?: 0L
+                )
+            }.sortedBy { it.name.lowercase() }
+            emit(Resource.Success(albums))
+        } catch (e: Exception) {
+            emit(Resource.Error(e.message ?: "Failed to load Dropbox albums"))
+        }
+    }
+
     override suspend fun listFolders(
         parentFolderId: String?,
         pageToken: String?
     ): Result<CloudPageResult<CloudFolderItem>> = withContext(Dispatchers.IO) {
         runCatching {
-            val client = getClient()
             val normalizedPath = normalizeFolderPath(parentFolderId)
-            val result = if (pageToken.isNullOrBlank()) {
-                client.files().listFolderBuilder(normalizedPath)
-                    .withRecursive(false)
-                    .withLimit(200L)
-                    .start()
-            } else {
-                client.files().listFolderContinue(pageToken)
+            val result = withAuthRetry { client ->
+                if (pageToken.isNullOrBlank()) {
+                    client.files().listFolderBuilder(normalizedPath)
+                        .withRecursive(false)
+                        .withLimit(200L)
+                        .start()
+                } else {
+                    client.files().listFolderContinue(pageToken)
+                }
             }
 
             val folders = result.entries
@@ -247,23 +333,47 @@ class DropboxCloudProvider(
 
     override suspend fun fetchThumbnailBytes(remoteId: String, size: ThumbnailSize): ByteArray? =
         withContext(Dispatchers.IO) {
-            runCatching {
-                val client = getClient()
-                val dbxSize = if (size == ThumbnailSize.THUMBNAIL) {
-                    DbxThumbnailSize.W256H256
-                } else {
-                    DbxThumbnailSize.W640H480
-                }
-                client.files().getThumbnailV2Builder(PathOrLink.path(remoteId))
-                    .withFormat(ThumbnailFormat.JPEG)
-                    .withSize(dbxSize)
-                    .start().use { downloader ->
-                        ByteArrayOutputStream().use { baos ->
-                            downloader.download(baos)
-                            baos.toByteArray().takeIf { it.isNotEmpty() }
+            val dbxSize = if (size == ThumbnailSize.THUMBNAIL) {
+                DbxThumbnailSize.W256H256
+            } else {
+                DbxThumbnailSize.W640H480
+            }
+            for (attempt in 0..1) {
+                try {
+                    val client = getClient()
+                    val result = client.files().getThumbnailV2Builder(PathOrLink.path(remoteId))
+                        .withFormat(ThumbnailFormat.JPEG)
+                        .withSize(dbxSize)
+                        .start().use { downloader ->
+                            ByteArrayOutputStream().use { baos ->
+                                downloader.download(baos)
+                                baos.toByteArray().takeIf { it.isNotEmpty() }
+                            }
                         }
+                    if (result != null) return@withContext result
+                } catch (e: InvalidAccessTokenException) {
+                    if (attempt == 0) {
+                        refreshToken()
+                        continue
                     }
-            }.getOrNull()
+                    return@withContext null
+                } catch (e: RateLimitException) {
+                    if (attempt == 0) {
+                        delay(e.backoffMillis.coerceIn(200L, 2500L))
+                        continue
+                    }
+                    return@withContext null
+                } catch (_: DbxException) {
+                    if (attempt == 0) {
+                        delay(200L)
+                        continue
+                    }
+                    return@withContext null
+                } catch (_: Exception) {
+                    return@withContext null
+                }
+            }
+            null
         }
 
     override suspend fun downloadOriginalToFile(remoteId: String, target: File): Boolean =

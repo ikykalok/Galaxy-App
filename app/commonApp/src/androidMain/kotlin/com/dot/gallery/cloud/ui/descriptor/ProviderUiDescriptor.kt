@@ -24,6 +24,7 @@ import com.dot.gallery.generated.resources.cloud_help_google_drive
 import com.dot.gallery.generated.resources.cloud_help_google_photos
 import com.dot.gallery.generated.resources.cloud_help_immich
 import com.dot.gallery.generated.resources.cloud_help_mega
+import com.dot.gallery.generated.resources.cloud_help_tele2drive
 import com.dot.gallery.generated.resources.cloud_help_nextcloud
 import com.dot.gallery.generated.resources.cloud_help_nfs
 import com.dot.gallery.generated.resources.cloud_help_owncloud
@@ -44,6 +45,7 @@ import com.dot.gallery.generated.resources.ic_provider_google_drive
 import com.dot.gallery.generated.resources.ic_provider_google_photos
 import com.dot.gallery.generated.resources.ic_provider_immich
 import com.dot.gallery.generated.resources.ic_provider_mega
+import com.dot.gallery.generated.resources.ic_provider_tele2drive
 import com.dot.gallery.generated.resources.ic_provider_nextcloud
 import com.dot.gallery.generated.resources.ic_provider_owncloud
 import org.jetbrains.compose.resources.DrawableResource
@@ -242,6 +244,21 @@ object ProviderUiDescriptors {
                     passwordField
                 ),
                 credentialsSatisfied = { it.username.isNotBlank() && it.password.isNotBlank() }
+            )
+        )
+        put(
+            ProviderType.TELE2DRIVE,
+            ProviderUiDescriptor(
+                providerType = ProviderType.TELE2DRIVE,
+                category = ProviderCategory.OWNCLOUD_VARIANT,
+                icon = Icons.Outlined.CloudQueue,
+                iconRes = Res.drawable.ic_provider_tele2drive,
+                iconTinted = false,
+                urlRegex = httpRegex,
+                urlHintRes = Res.string.cloud_server_url_hint,
+                setupHintRes = Res.string.cloud_help_tele2drive,
+                credentialFields = emptyList(),
+                credentialsSatisfied = { true }
             )
         )
 

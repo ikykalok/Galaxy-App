@@ -1,21 +1,31 @@
 package com.dot.gallery.cloud.mega
 
 import android.content.Context
+import android.system.Os
 import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import nz.mega.sdk.MegaAccountDetails
 import nz.mega.sdk.MegaApiAndroid
 import nz.mega.sdk.MegaApiJava
 import nz.mega.sdk.MegaError
+import nz.mega.sdk.MegaLoggerInterface
 import nz.mega.sdk.MegaNode
 import nz.mega.sdk.MegaRequest
 import nz.mega.sdk.MegaRequestListenerInterface
 import nz.mega.sdk.MegaTransfer
 import nz.mega.sdk.MegaTransferListenerInterface
 import java.io.File
+import java.security.KeyStore
+import java.security.cert.X509Certificate
+import java.util.Base64
+import java.util.Collections
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
+import javax.net.ssl.TrustManagerFactory
+import javax.net.ssl.X509TrustManager
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
@@ -68,10 +78,13 @@ class MegaEngine(
         }
     }
 
+    // Hold strong references to active JNI listeners until callbacks finish so ART cannot GC them mid-RPC
+    private val activeListeners = ConcurrentHashMap.newKeySet<Any>()
+
     @Volatile
     private var api: MegaApiAndroid? = null
 
-    fun ensureNativeLoaded(): Boolean = Companion.ensureNativeLoaded()
+    fun ensureNativeLoaded(): Boolean = Companion.ensureNativeLoaded(context)
 
     @Synchronized
     private fun requireApi(): MegaApiAndroid {
@@ -83,7 +96,8 @@ class MegaEngine(
             userAgent,
             cacheDir.absolutePath + "/"
         ).also {
-            MegaApiJava.setLogLevel(MegaApiJava.LOG_LEVEL_ERROR)
+            ensureSdkLoggerRegistered()
+            MegaApiJava.setLogLevel(MegaApiJava.LOG_LEVEL_WARNING)
             api = it
         }
     }
@@ -99,13 +113,16 @@ class MegaEngine(
             return@withContext MegaAuthResult.Error(-1, t.message ?: "MEGA SDK unavailable")
         }
 
-        val loginError = awaitRequestError { listener ->
-            if (!twoFactorPin.isNullOrBlank()) {
-                mega.multiFactorAuthLogin(email.trim(), password, twoFactorPin.trim(), listener)
-            } else {
-                mega.login(email.trim(), password, listener)
+        val cleanEmail = email.trim()
+        val loginError = withTimeoutOrNull(RPC_TIMEOUT_MS) {
+            awaitRequestError { listener ->
+                if (!twoFactorPin.isNullOrBlank()) {
+                    mega.multiFactorAuthLogin(cleanEmail, password, twoFactorPin.trim(), listener)
+                } else {
+                    mega.login(cleanEmail, password, listener)
+                }
             }
-        }
+        } ?: return@withContext MegaAuthResult.Error(-3, "MEGA sign-in timed out. Check your internet connection.")
 
         if (loginError.code == MegaError.API_EMFAREQUIRED) {
             return@withContext MegaAuthResult.TwoFactorRequired(
@@ -113,36 +130,43 @@ class MegaEngine(
             )
         }
         if (loginError.code != MegaError.API_OK) {
-            return@withContext MegaAuthResult.Error(loginError.code, loginError.message)
+            return@withContext MegaAuthResult.Error(loginError.code, humanReadableError(loginError.code, loginError.message))
         }
 
-        val fetchError = awaitRequestError { listener ->
-            mega.fetchNodes(listener)
-        }
+        val fetchError = withTimeoutOrNull(FETCH_NODES_TIMEOUT_MS) {
+            awaitRequestError { listener ->
+                mega.fetchNodes(listener)
+            }
+        } ?: return@withContext MegaAuthResult.Error(-3, "MEGA node sync timed out. Please try again.")
+
         if (fetchError.code != MegaError.API_OK) {
-            return@withContext MegaAuthResult.Error(fetchError.code, fetchError.message)
+            return@withContext MegaAuthResult.Error(fetchError.code, humanReadableError(fetchError.code, fetchError.message))
         }
 
         val dumpedSession = mega.dumpSession()?.takeIf { it.isNotBlank() }
             ?: return@withContext MegaAuthResult.Error(-1, "MEGA SDK did not return a session key")
-        val resolvedEmail = mega.getMyEmail()?.takeIf { it.isNotBlank() } ?: email.trim()
+        val resolvedEmail = mega.getMyEmail()?.takeIf { it.isNotBlank() } ?: cleanEmail
         MegaAuthResult.Success(sessionToken = dumpedSession, email = resolvedEmail)
     }
 
     suspend fun loginWithSession(sessionToken: String): Result<String> = withContext(Dispatchers.IO) {
         runCatching {
             val mega = requireApi()
-            val loginError = awaitRequestError { listener ->
-                mega.fastLogin(sessionToken, listener)
-            }
+            val loginError = withTimeoutOrNull(RPC_TIMEOUT_MS) {
+                awaitRequestError { listener ->
+                    mega.fastLogin(sessionToken, listener)
+                }
+            } ?: throw IllegalStateException("MEGA session login timed out. Check your network connection.")
             check(loginError.code == MegaError.API_OK) {
-                "MEGA session resume failed (${loginError.code}): ${loginError.message}"
+                humanReadableError(loginError.code, loginError.message)
             }
-            val fetchError = awaitRequestError { listener ->
-                mega.fetchNodes(listener)
-            }
+            val fetchError = withTimeoutOrNull(FETCH_NODES_TIMEOUT_MS) {
+                awaitRequestError { listener ->
+                    mega.fetchNodes(listener)
+                }
+            } ?: throw IllegalStateException("MEGA drive tree sync timed out.")
             check(fetchError.code == MegaError.API_OK) {
-                "MEGA node sync failed (${fetchError.code}): ${fetchError.message}"
+                humanReadableError(fetchError.code, fetchError.message)
             }
             mega.getMyEmail()?.takeIf { it.isNotBlank() } ?: "MEGA"
         }
@@ -384,14 +408,24 @@ class MegaEngine(
             }
         }
 
+    /** Releases local SDK handle/cache WITHOUT revoking the remote session on MEGA servers. */
+    suspend fun releaseLocalInstance() = withContext(Dispatchers.IO) {
+        api = null
+        activeListeners.clear()
+        runCatching { cacheDir.deleteRecursively() }
+    }
+
     suspend fun logoutAndWipe() = withContext(Dispatchers.IO) {
         runCatching {
             val mega = api
             if (mega != null && ensureNativeLoaded()) {
-                awaitRequestError { listener -> mega.logout(listener) }
+                withTimeoutOrNull(10_000L) {
+                    awaitRequestError { listener -> mega.logout(listener) }
+                }
             }
         }
         api = null
+        activeListeners.clear()
         runCatching { cacheDir.deleteRecursively() }
     }
 
@@ -405,12 +439,22 @@ class MegaEngine(
             override fun onRequestUpdate(api: MegaApiJava, request: MegaRequest) {}
             override fun onRequestTemporaryError(api: MegaApiJava, request: MegaRequest, e: MegaError) {}
             override fun onRequestFinish(api: MegaApiJava, request: MegaRequest, e: MegaError) {
+                activeListeners.remove(this)
                 if (cont.isActive) {
                     cont.resume(RequestStatus(e.getErrorCode(), e.getErrorString().orEmpty()))
                 }
             }
         }
-        start(listener)
+        activeListeners.add(listener)
+        cont.invokeOnCancellation { activeListeners.remove(listener) }
+        try {
+            start(listener)
+        } catch (t: Throwable) {
+            activeListeners.remove(listener)
+            if (cont.isActive) {
+                cont.resume(RequestStatus(-1, t.message ?: "MEGA request failed"))
+            }
+        }
     }
 
     private suspend fun <T> awaitRequestValue(
@@ -422,10 +466,11 @@ class MegaEngine(
             override fun onRequestUpdate(api: MegaApiJava, request: MegaRequest) {}
             override fun onRequestTemporaryError(api: MegaApiJava, request: MegaRequest, e: MegaError) {}
             override fun onRequestFinish(api: MegaApiJava, request: MegaRequest, e: MegaError) {
+                activeListeners.remove(this)
                 if (!cont.isActive) return
                 if (e.getErrorCode() != MegaError.API_OK) {
                     cont.resumeWithException(
-                        IllegalStateException("MEGA error ${e.getErrorCode()}: ${e.getErrorString()}")
+                        IllegalStateException(humanReadableError(e.getErrorCode(), e.getErrorString()))
                     )
                     return
                 }
@@ -437,7 +482,14 @@ class MegaEngine(
                 }
             }
         }
-        start(listener)
+        activeListeners.add(listener)
+        cont.invokeOnCancellation { activeListeners.remove(listener) }
+        try {
+            start(listener)
+        } catch (t: Throwable) {
+            activeListeners.remove(listener)
+            if (cont.isActive) cont.resumeWithException(t)
+        }
     }
 
     private suspend fun awaitTransfer(
@@ -476,6 +528,7 @@ class MegaEngine(
             ) {}
 
             override fun onTransferFinish(api: MegaApiJava, transfer: MegaTransfer, e: MegaError) {
+                activeListeners.remove(this)
                 if (!cont.isActive) return
                 if (e.getErrorCode() == MegaError.API_OK) {
                     cont.resume(transfer.getNodeHandle())
@@ -486,10 +539,17 @@ class MegaEngine(
                 }
             }
         }
+        activeListeners.add(listener)
         cont.invokeOnCancellation {
+            activeListeners.remove(listener)
             latestTransfer[0]?.let(onCancelTransfer)
         }
-        start(listener)
+        try {
+            start(listener)
+        } catch (t: Throwable) {
+            activeListeners.remove(listener)
+            if (cont.isActive) cont.resumeWithException(t)
+        }
     }
 
     private fun MegaNode.toSummary(): MegaNodeSummary = MegaNodeSummary(
@@ -511,13 +571,84 @@ class MegaEngine(
     companion object {
         // Default SDK public example key from official meganz/sdk ExampleApp (overridable via BuildConfig)
         private const val DEFAULT_PUBLIC_APP_KEY = "l4cmkI7B"
+        private const val RPC_TIMEOUT_MS = 45_000L
+        private const val FETCH_NODES_TIMEOUT_MS = 90_000L
         private val loadAttempted = AtomicBoolean(false)
+        private val loggerRegistered = AtomicBoolean(false)
+        private val recentSdkWarnings: MutableList<String> = Collections.synchronizedList(ArrayList())
+        private val sdkLogger = object : MegaLoggerInterface {
+            override fun log(time: String?, loglevel: Int, source: String?, message: String?) {
+                if (loglevel <= MegaApiJava.LOG_LEVEL_WARNING && !message.isNullOrBlank()) {
+                    val sanitized = message.replace(Regex("[\\w._%+-]+@[\\w.-]+\\.[A-Za-z]{2,}"), "<email>")
+                    synchronized(recentSdkWarnings) {
+                        if (recentSdkWarnings.size >= 12) recentSdkWarnings.removeAt(0)
+                        recentSdkWarnings.add("${source.orEmpty()}: $sanitized")
+                    }
+                }
+            }
+        }
         @Volatile
         private var nativeAvailable = false
 
-        fun ensureNativeLoaded(): Boolean {
+        private fun ensureSdkLoggerRegistered() {
+            if (loggerRegistered.compareAndSet(false, true)) {
+                runCatching { MegaApiJava.addLoggerObject(sdkLogger) }
+            }
+        }
+
+        private fun lastDiagnosticHint(): String? = synchronized(recentSdkWarnings) {
+            recentSdkWarnings.lastOrNull()?.take(160)
+        }
+
+        private fun humanReadableError(code: Int, raw: String?): String = when (code) {
+            MegaError.API_ENOENT, MegaError.API_EACCESS -> "Incorrect MEGA email or password."
+            MegaError.API_EBLOCKED -> "This MEGA account is temporarily blocked or suspended."
+            MegaError.API_EEXPIRED, MegaError.API_ESID -> "MEGA session expired. Please sign in again."
+            MegaError.API_EMFAREQUIRED -> "Two-factor authentication code required."
+            MegaError.API_ERATELIMIT -> "Too many login attempts. Please wait a few minutes and try again."
+            MegaError.API_EAGAIN, -5 -> {
+                val hint = lastDiagnosticHint()
+                if (hint != null) "Network error communicating with MEGA servers ($hint)."
+                else "Network error communicating with MEGA servers. Check your connection."
+            }
+            else -> raw?.takeIf { it.isNotBlank() } ?: "MEGA error ($code)"
+        }
+
+        private fun configureAndroidSslEnv(context: Context? = null) {
+            val certDirs = listOf("/apex/com.android.conscrypt/cacerts", "/system/etc/security/cacerts")
+            certDirs.firstOrNull { File(it).isDirectory }?.let { dir ->
+                runCatching { Os.setenv("SSL_CERT_DIR", dir, false) }
+            }
+            if (context != null) {
+                runCatching {
+                    val pemFile = File(context.filesDir, "mega_cacert.pem")
+                    if (!pemFile.isFile || pemFile.length() < 1024L) {
+                        val tmf = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm())
+                        tmf.init(null as KeyStore?)
+                        val x509 = tmf.trustManagers.filterIsInstance<X509TrustManager>().firstOrNull()
+                        val certs = x509?.acceptedIssuers.orEmpty()
+                        if (certs.isNotEmpty()) {
+                            val enc = Base64.getMimeEncoder(64, byteArrayOf('\n'.code.toByte()))
+                            val sb = StringBuilder(certs.size * 1200)
+                            for (cert: X509Certificate in certs) {
+                                sb.append("-----BEGIN CERTIFICATE-----\n")
+                                sb.append(enc.encodeToString(cert.encoded))
+                                sb.append("\n-----END CERTIFICATE-----\n")
+                            }
+                            pemFile.writeText(sb.toString())
+                        }
+                    }
+                    if (pemFile.isFile && pemFile.length() > 0L) {
+                        Os.setenv("SSL_CERT_FILE", pemFile.absolutePath, false)
+                    }
+                }
+            }
+        }
+
+        fun ensureNativeLoaded(context: Context? = null): Boolean {
             if (nativeAvailable) return true
             if (loadAttempted.compareAndSet(false, true)) {
+                configureAndroidSslEnv(context)
                 nativeAvailable = try {
                     System.loadLibrary("mega")
                     true

@@ -33,7 +33,8 @@ fun CloudAddServerScreen(
         ProviderType.GOOGLE_PHOTOS,
         ProviderType.GOOGLE_DRIVE,
         ProviderType.DROPBOX,
-        ProviderType.MEGA
+        ProviderType.MEGA,
+        ProviderType.TELE2DRIVE
     )
     if (isUnifiedAuthProvider) {
         UnifiedCloudConnectScreen(

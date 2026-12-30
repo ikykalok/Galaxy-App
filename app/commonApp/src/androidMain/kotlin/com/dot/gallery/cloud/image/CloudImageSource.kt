@@ -10,6 +10,7 @@ import com.dot.gallery.cloud.core.CloudTrace
 import com.dot.gallery.cloud.core.ProviderType
 import com.dot.gallery.cloud.core.resolveRemote
 import com.dot.gallery.cloud.unified.CloudBinaryContentProvider
+import com.dot.gallery.cloud.unified.CloudProvider
 import com.github.panpf.zoomimage.subsampling.ImageSource
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -183,32 +184,54 @@ class CloudImageSource private constructor(
                 return
             }
 
-            val requestBuilder = Request.Builder().url(url).get()
-            provider.getAuthHeaders().forEach { (k, v) -> requestBuilder.addHeader(k, v) }
-            requestBuilder.addHeader(
-                CloudMediaCache.HEADER_KEY,
-                CloudMediaCache.keyFor(providerType, configId, remoteId, "original")
-            )
+            val cacheKey = CloudMediaCache.keyFor(providerType, configId, remoteId, "original")
 
             val client = CloudFetcherRegistryHolder.okHttpClient
                 ?: throw IllegalStateException("Cloud OkHttpClient not initialized")
             // Stream to a temp file then rename, so a partial/failed download never leaves a
             // truncated file that a later open would treat as complete.
             storeCloudOriginal(target) { temporaryFile ->
-                CloudTrace.d("ZoomSource[$providerType] original '$remoteId' -> GET $url")
+                var currentUrl = url
                 val start = System.nanoTime()
-                try {
+                suspend fun attemptHttp(requestUrl: String) {
+                    val rb = Request.Builder().url(requestUrl).get()
+                    provider.getAuthHeaders().forEach { (k, v) -> rb.addHeader(k, v) }
+                    rb.addHeader(CloudMediaCache.HEADER_KEY, cacheKey)
+                    CloudTrace.d("ZoomSource[$providerType] original '$remoteId' -> GET $requestUrl")
                     downloadCloudOriginal(
                         client,
-                        requestBuilder.build(),
+                        rb.build(),
                         temporaryFile,
                         "ZoomSource[$providerType] original '$remoteId'",
                     )
+                }
+                try {
+                    try {
+                        attemptHttp(currentUrl)
+                    } catch (e: CloudOriginalHttpException) {
+                        if ((e.code == 401 || e.code == 403) && provider is CloudProvider) {
+                            val refreshed = provider.refreshToken()
+                            if (refreshed.isSuccess) {
+                                currentUrl = provider.getOriginalUrl(remoteId).ifBlank { currentUrl }
+                                attemptHttp(currentUrl)
+                            } else {
+                                throw e
+                            }
+                        } else {
+                            throw e
+                        }
+                    }
                     CloudTrace.d(
                         "ZoomSource[$providerType] original '$remoteId' download took " +
                             "${(System.nanoTime() - start) / 1_000_000}ms"
                     )
                 } catch (e: Exception) {
+                    val binaryProvider = provider as? CloudBinaryContentProvider
+                    if (binaryProvider != null && binaryProvider.downloadOriginalToFile(remoteId, temporaryFile) &&
+                        temporaryFile.isFile && temporaryFile.length() > 0L
+                    ) {
+                        return@storeCloudOriginal
+                    }
                     CloudTrace.w(
                         "ZoomSource[$providerType] original '$remoteId' download failed after " +
                             "${(System.nanoTime() - start) / 1_000_000}ms",

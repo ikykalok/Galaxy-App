@@ -10,6 +10,8 @@ import com.dot.gallery.cloud.core.Disconnectable
 import com.dot.gallery.cloud.core.ProviderCapability
 import com.dot.gallery.cloud.core.ThumbnailSize
 import com.dot.gallery.cloud.core.capabilities.RemoteMediaProvider
+import com.dot.gallery.cloud.core.capabilities.SyncCapableProvider
+import com.dot.gallery.cloud.core.capabilities.SyncDelta
 import com.dot.gallery.core.Resource
 import com.dot.gallery.data.entity.CloudMediaEntity
 import kotlinx.coroutines.flow.Flow
@@ -17,13 +19,14 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.flow
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Shared adapter bridging the unified [CloudProvider] contract with Galaxy's existing
  * [RemoteMediaProvider] registry and media pipelines (Sketch, ExoPlayer, ZoomImage,
  * CloudAccountsScreen, and CloudProviderSettingsScreen).
  */
-abstract class BaseUnifiedRemoteProvider : CloudProvider, RemoteMediaProvider, CloudBinaryContentProvider, Disconnectable {
+abstract class BaseUnifiedRemoteProvider : CloudProvider, RemoteMediaProvider, SyncCapableProvider, CloudBinaryContentProvider, Disconnectable {
 
     protected val _connectionState = MutableStateFlow(ConnectionState.DISCONNECTED)
     override val connectionState: StateFlow<ConnectionState> = _connectionState.asStateFlow()
@@ -34,15 +37,19 @@ abstract class BaseUnifiedRemoteProvider : CloudProvider, RemoteMediaProvider, C
     override var configId: Long = 0L
         protected set
 
+    // Sequential cursor cache for O(N) paging in fetchAllCloudIndexPages without re-fetching earlier pages
+    private val indexPageCursors = ConcurrentHashMap<Int, String?>()
+
     override val displayName: String
         get() = providerType.displayName
 
     override val isAvailable: Boolean
-        get() = true
+        get() = _connectionState.value == ConnectionState.CONNECTED
 
     override fun configure(config: CloudServerConfig) {
         boundConfig = config
         configId = config.id
+        indexPageCursors.clear()
     }
 
     override suspend fun testConnection(config: CloudServerConfig): Result<CloudServerInfo> {
@@ -79,23 +86,74 @@ abstract class BaseUnifiedRemoteProvider : CloudProvider, RemoteMediaProvider, C
         }
 
     override fun getRemoteAssets(page: Int, pageSize: Int): Flow<Resource<List<CloudMediaEntity>>> = flow {
+        val targetSize = pageSize.coerceAtLeast(1)
+        if (page == 0) {
+            indexPageCursors.clear()
+        }
+        var token: String? = if (page == 0) null else indexPageCursors[page]
+        if (page > 0 && token == null) {
+            // Either previous page hit the end cleanly, or an out-of-order page was requested
+            var walk = 0
+            var cursor: String? = null
+            while (walk < page) {
+                val step = listMedia(folderId = null, pageToken = cursor, pageSize = targetSize)
+                if (step.isFailure) {
+                    emit(Resource.Error(step.exceptionOrNull()?.message ?: "Failed to list media"))
+                    return@flow
+                }
+                cursor = step.getOrThrow().nextPageToken ?: run {
+                    emit(Resource.Success(emptyList()))
+                    return@flow
+                }
+                walk++
+                indexPageCursors[walk] = cursor
+            }
+            token = cursor
+        }
+
         val items = mutableListOf<CloudMediaEntity>()
-        var token: String? = null
-        var currentPage = 0
+        var cursor: String? = token
+        // Fill at least targetSize items while the server still has next pages so fetchAllCloudIndexPages
+        // never terminates early on a short partial page (e.g. Drive/Dropbox filtered pages).
         do {
-            val res = listMedia(folderId = null, pageToken = token, pageSize = pageSize)
+            val res = listMedia(folderId = null, pageToken = cursor, pageSize = targetSize)
             if (res.isFailure) {
+                if (items.isNotEmpty()) break
                 emit(Resource.Error(res.exceptionOrNull()?.message ?: "Failed to list media"))
                 return@flow
             }
             val pageData = res.getOrThrow()
-            if (currentPage == page || page == 0) {
-                items.addAll(pageData.items.map { it.toEntity() })
-            }
-            token = pageData.nextPageToken
-            currentPage++
-        } while (token != null && currentPage <= page)
+            items.addAll(pageData.items.map { it.toEntity() })
+            cursor = pageData.nextPageToken
+        } while (cursor != null && items.size < targetSize)
+
+        if (cursor != null) {
+            indexPageCursors[page + 1] = cursor
+        } else {
+            indexPageCursors.remove(page + 1)
+        }
         emit(Resource.Success(items))
+    }
+
+    override suspend fun getSyncDelta(lastWatermark: Long, reconcileIndex: Boolean): Result<SyncDelta> {
+        return runCatching {
+            val all = ArrayList<CloudMediaEntity>()
+            var cursor: String? = null
+            var pages = 0
+            val maxPages = if (reconcileIndex || lastWatermark <= 0L) 200 else 5
+            do {
+                val pageRes = listMedia(folderId = null, pageToken = cursor, pageSize = 200).getOrThrow()
+                all.addAll(pageRes.items.map { it.toEntity() })
+                cursor = pageRes.nextPageToken
+                pages++
+            } while (cursor != null && pages < maxPages)
+            SyncDelta(
+                items = all.distinctBy { it.remoteId },
+                deletedRemoteIds = emptyList(),
+                nextCursor = cursor,
+                isComplete = (cursor == null && (reconcileIndex || lastWatermark <= 0L))
+            )
+        }
     }
 
     override fun getRemoteAlbums(): Flow<Resource<List<CloudAlbum>>> = flow {
@@ -103,30 +161,55 @@ abstract class BaseUnifiedRemoteProvider : CloudProvider, RemoteMediaProvider, C
             emit(Resource.Success(emptyList()))
             return@flow
         }
-        val res = listFolders(parentFolderId = null, pageToken = null)
-        if (res.isSuccess) {
-            val albums = res.getOrThrow().items.map { folder ->
-                CloudAlbum(
-                    remoteId = folder.folderId,
-                    providerType = providerType,
-                    serverConfigId = configId,
-                    name = folder.name,
-                    assetCount = 0
+        val collected = mutableListOf<CloudAlbum>()
+        var cursor: String? = null
+        var pages = 0
+        do {
+            val res = listFolders(parentFolderId = null, pageToken = cursor)
+            if (res.isFailure) {
+                if (collected.isEmpty()) {
+                    emit(Resource.Error(res.exceptionOrNull()?.message ?: "Failed to load folders"))
+                    return@flow
+                }
+                break
+            }
+            val page = res.getOrThrow()
+            page.items.forEach { folder ->
+                collected.add(
+                    CloudAlbum(
+                        remoteId = folder.folderId,
+                        providerType = providerType,
+                        serverConfigId = configId,
+                        name = folder.name,
+                        assetCount = 0
+                    )
                 )
             }
-            emit(Resource.Success(albums))
-        } else {
-            emit(Resource.Error(res.exceptionOrNull()?.message ?: "Failed to load folders"))
-        }
+            cursor = page.nextPageToken
+            pages++
+        } while (cursor != null && pages < 20)
+        emit(Resource.Success(collected))
     }
 
     override fun getRemoteAlbumMedia(albumId: String): Flow<Resource<List<CloudMediaEntity>>> = flow {
-        val res = listMedia(folderId = albumId, pageToken = null, pageSize = 200)
-        if (res.isSuccess) {
-            emit(Resource.Success(res.getOrThrow().items.map { it.toEntity() }))
-        } else {
-            emit(Resource.Error(res.exceptionOrNull()?.message ?: "Failed to list folder media"))
-        }
+        val collected = mutableListOf<CloudMediaEntity>()
+        var cursor: String? = null
+        var pages = 0
+        do {
+            val res = listMedia(folderId = albumId, pageToken = cursor, pageSize = 200)
+            if (res.isFailure) {
+                if (collected.isEmpty()) {
+                    emit(Resource.Error(res.exceptionOrNull()?.message ?: "Failed to list folder media"))
+                    return@flow
+                }
+                break
+            }
+            val page = res.getOrThrow()
+            collected.addAll(page.items.map { it.toEntity() })
+            cursor = page.nextPageToken
+            pages++
+        } while (cursor != null && pages < 50)
+        emit(Resource.Success(collected.distinctBy { it.remoteId }))
     }
 
     override fun getRemoteFavorites(): Flow<Resource<List<CloudMediaEntity>>> = flow {

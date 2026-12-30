@@ -42,7 +42,14 @@ open class MegaError {
     companion object {
         const val API_OK = 0
         const val API_EINTERNAL = -1
+        const val API_EARGS = -2
+        const val API_EAGAIN = -3
+        const val API_ERATELIMIT = -4
+        const val API_EEXPIRED = -8
         const val API_ENOENT = -9
+        const val API_EACCESS = -11
+        const val API_ESID = -15
+        const val API_EBLOCKED = -16
         const val API_EMFAREQUIRED = -26
     }
 }

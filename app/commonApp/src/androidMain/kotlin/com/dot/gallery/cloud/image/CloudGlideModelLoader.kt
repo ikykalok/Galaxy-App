@@ -24,6 +24,8 @@ import com.dot.gallery.cloud.core.capabilities.PeopleCapableProvider
 import com.dot.gallery.cloud.core.capabilities.RemoteMediaProvider
 import com.dot.gallery.cloud.core.resolveRemote
 import com.dot.gallery.cloud.offline.CloudMediaCache
+import com.dot.gallery.cloud.unified.CloudBinaryContentProvider
+import com.dot.gallery.cloud.unified.CloudProvider
 import com.dot.gallery.core.logging.printWarn
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -113,20 +115,43 @@ private fun createCloudDataFetcher(
     if (url.isBlank()) {
         if (parsed.typeParam == null && effectiveSize != "original") {
             val size = if (effectiveSize == "thumbnail") ThumbnailSize.THUMBNAIL else ThumbnailSize.PREVIEW
-            return CloudVideoFrameFetcher(provider, parsed.remoteId, size)
+            return CloudBinaryOrVideoFrameFetcher(provider, parsed.remoteId, size)
         }
         return null
     }
+    val thumbSize = if (effectiveSize == "thumbnail") ThumbnailSize.THUMBNAIL else ThumbnailSize.PREVIEW
     return CloudOkHttpFetcher(
-        url,
-        provider.getAuthHeaders(),
-        CloudMediaCache.keyFor(
+        url = url,
+        authHeaders = provider.getAuthHeaders(),
+        offlineKey = CloudMediaCache.keyFor(
             parsed.providerType,
             parsed.configId,
             parsed.remoteId,
             cloudCacheSizeFor(url, provider.getOriginalUrl(parsed.remoteId), effectiveSize),
             parsed.typeParam
-        )
+        ),
+        refreshAuthAndUrl = if (provider is CloudProvider) {
+            {
+                if (provider.refreshToken().isSuccess) {
+                    val updatedUrl = when (parsed.typeParam) {
+                        "person" -> (provider as? PeopleCapableProvider)?.getPersonThumbnailUrl(parsed.remoteId) ?: url
+                        else -> when (effectiveSize) {
+                            "thumbnail" -> provider.getThumbnailUrl(parsed.remoteId, ThumbnailSize.THUMBNAIL, parsed.fileId)
+                            "preview" -> provider.getThumbnailUrl(parsed.remoteId, ThumbnailSize.PREVIEW, parsed.fileId)
+                            "original" -> provider.getOriginalUrl(parsed.remoteId)
+                            else -> provider.getThumbnailUrl(parsed.remoteId, ThumbnailSize.PREVIEW, parsed.fileId)
+                        }
+                    }.ifBlank { url }
+                    updatedUrl to provider.getAuthHeaders()
+                } else null
+            }
+        } else null,
+        binaryFallback = if (parsed.typeParam == null && effectiveSize != "original") {
+            {
+                (provider as? CloudBinaryContentProvider)?.fetchThumbnailBytes(parsed.remoteId, thumbSize)
+                    ?: provider.getVideoThumbnailBytes(parsed.remoteId, thumbSize)
+            }
+        } else null
     )
 }
 
@@ -194,20 +219,32 @@ internal class CloudOkHttpFetcher(
     private val authHeaders: Map<String, String>,
     private val offlineKey: String,
     private val logDebug: (String) -> Unit = CloudTrace::d,
-    private val logWarning: (String) -> Unit = { CloudTrace.w(it) }
+    private val logWarning: (String) -> Unit = { CloudTrace.w(it) },
+    private val refreshAuthAndUrl: (suspend () -> Pair<String, Map<String, String>>?)? = null,
+    private val binaryFallback: (suspend () -> ByteArray?)? = null
 ) : DataFetcher<InputStream> {
 
     private var call: Call? = null
+    private val fallbackScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     override fun loadData(priority: Priority, callback: DataFetcher.DataCallback<in InputStream>) {
+        enqueueRequest(url, authHeaders, allowAuthRetry = true, callback = callback)
+    }
+
+    private fun enqueueRequest(
+        targetUrl: String,
+        targetHeaders: Map<String, String>,
+        allowAuthRetry: Boolean,
+        callback: DataFetcher.DataCallback<in InputStream>
+    ) {
         val client = CloudFetcherRegistryHolder.okHttpClient ?: OkHttpClient()
-        val requestBuilder = Request.Builder().url(url)
-        authHeaders.forEach { (key, value) -> requestBuilder.addHeader(key, value) }
+        val requestBuilder = Request.Builder().url(targetUrl)
+        targetHeaders.forEach { (key, value) -> requestBuilder.addHeader(key, value) }
         requestBuilder.addHeader(CloudMediaCache.HEADER_KEY, offlineKey)
 
         call = client.newCall(requestBuilder.build())
         try {
-            logDebug("Glide.fetch -> GET $url")
+            logDebug("Glide.fetch -> GET $targetUrl")
             val start = System.nanoTime()
             call!!.enqueue(object : Callback {
                 override fun onFailure(call: Call, e: IOException) {
@@ -216,78 +253,104 @@ internal class CloudOkHttpFetcher(
                             "cloud.thumbnail",
                             "thumbnail fetch failed",
                             mapOf(
-                                "url" to url,
+                                "url" to targetUrl,
                                 "error" to (e.message ?: e.javaClass.simpleName)
                             )
                         )
+                        tryFallbackOrFail(e, callback)
+                    } else {
+                        callback.onLoadFailed(e)
                     }
-                    callback.onLoadFailed(e)
                 }
 
                 override fun onResponse(call: Call, response: Response) {
                     try {
                         response.use {
                             if (!response.isSuccessful) {
-                                logWarning("Glide.fetch -> HTTP ${response.code} for $url")
-                                callback.onLoadFailed(Exception("HTTP ${response.code}: ${response.message}"))
+                                logWarning("Glide.fetch -> HTTP ${response.code} for $targetUrl")
+                                if (allowAuthRetry && (response.code == 401 || response.code == 403) && refreshAuthAndUrl != null) {
+                                    fallbackScope.launch {
+                                        val refreshed = runCatching { refreshAuthAndUrl.invoke() }.getOrNull()
+                                        if (refreshed != null && isActive) {
+                                            enqueueRequest(refreshed.first, refreshed.second, allowAuthRetry = false, callback = callback)
+                                        } else if (isActive) {
+                                            tryFallbackOrFail(Exception("HTTP ${response.code}: ${response.message}"), callback)
+                                        }
+                                    }
+                                    return
+                                }
+                                tryFallbackOrFail(Exception("HTTP ${response.code}: ${response.message}"), callback)
                                 return
                             }
                             val contentType = response.body.contentType()?.toString()
                                 ?: response.header("Content-Type")
                             val bytes = response.body.bytes()
                             if (bytes.isEmpty()) {
-                                callback.onLoadFailed(Exception("Empty response body (Content-Type=$contentType)"))
+                                tryFallbackOrFail(Exception("Empty response body (Content-Type=$contentType)"), callback)
                                 return
                             }
                             if (isClearlyTruncatedJpeg(contentType, bytes)) {
-                                callback.onLoadFailed(Exception("Truncated JPEG response"))
+                                tryFallbackOrFail(Exception("Truncated JPEG response"), callback)
                                 return
                             }
-                            logDebug("Glide.fetch <- ${CloudTrace.bytes(bytes.size.toLong())} ($contentType) in ${(System.nanoTime() - start) / 1_000_000}ms for $url")
-                            // Servers sometimes answer a preview request with a non-image payload
-                            // (HTML login/redirect page, JSON error, or an SVG mimetype icon when
-                            // no real preview exists). Feeding those bytes to Glide produces a long
-                            // chain of useless decode failures, so reject them up front with a
-                            // descriptive error and log what was actually returned.
+                            logDebug("Glide.fetch <- ${CloudTrace.bytes(bytes.size.toLong())} ($contentType) in ${(System.nanoTime() - start) / 1_000_000}ms for $targetUrl")
                             if (resolveImageMimeType(contentType, bytes) == null) {
                                 val snippet = String(bytes.copyOf(minOf(bytes.size, 180)))
                                     .replace('\n', ' ').replace('\r', ' ').trim()
                                 printWarn(
                                     "cloud.fetch",
-                                    "Non-image preview response: url=$url contentType=$contentType " +
+                                    "Non-image preview response: url=$targetUrl contentType=$contentType " +
                                         "bytes=${bytes.size} snippet=\"$snippet\""
                                 )
-                                callback.onLoadFailed(
-                                    Exception("Server returned non-image content (Content-Type=$contentType)")
+                                tryFallbackOrFail(
+                                    Exception("Server returned non-image content (Content-Type=$contentType)"),
+                                    callback
                                 )
                                 return
                             }
                             callback.onDataReady(ByteArrayInputStream(bytes))
                         }
                     } catch (e: Exception) {
-                        callback.onLoadFailed(e)
+                        tryFallbackOrFail(e, callback)
                     }
                 }
             })
         } catch (e: Exception) {
-            callback.onLoadFailed(e)
+            tryFallbackOrFail(e, callback)
         }
     }
 
-    override fun cleanup() {}
-    override fun cancel() { call?.cancel() }
+    private fun tryFallbackOrFail(error: Exception, callback: DataFetcher.DataCallback<in InputStream>) {
+        val fb = binaryFallback
+        if (fb == null) {
+            callback.onLoadFailed(error)
+            return
+        }
+        fallbackScope.launch {
+            val bytes = runCatching { fb.invoke() }.getOrNull()
+            if (!isActive) return@launch
+            if (bytes != null && bytes.isNotEmpty()) {
+                callback.onDataReady(ByteArrayInputStream(bytes))
+            } else {
+                callback.onLoadFailed(error)
+            }
+        }
+    }
+
+    override fun cleanup() { fallbackScope.cancel() }
+    override fun cancel() {
+        fallbackScope.cancel()
+        call?.cancel()
+    }
     override fun getDataClass(): Class<InputStream> = InputStream::class.java
     override fun getDataSource(): DataSource = DataSource.REMOTE
 }
 
 /**
- * Glide DataFetcher that produces a locally-decoded video poster frame for items that have
- * no server-side preview (videos on path-based stores like SMB/NFS/WebDAV). Delegates to
- * [RemoteMediaProvider.getVideoThumbnailBytes] on its own coroutine scope so
- * [cancel]/[cleanup] actually stop the in-flight extraction — the provider's ranged
- * reader checks the job before every fetch.
+ * Glide DataFetcher for providers serving encrypted/API-backed binary thumbnails (Google Drive
+ * fallback, Dropbox `getThumbnailV2`, MEGA E2EE, Tele2Drive TDLib) as well as video poster frames.
  */
-private class CloudVideoFrameFetcher(
+private class CloudBinaryOrVideoFrameFetcher(
     private val provider: RemoteMediaProvider,
     private val remoteId: String,
     private val size: ThumbnailSize
@@ -298,6 +361,12 @@ private class CloudVideoFrameFetcher(
     override fun loadData(priority: Priority, callback: DataFetcher.DataCallback<in InputStream>) {
         scope.launch {
             try {
+                val binary = (provider as? CloudBinaryContentProvider)?.fetchThumbnailBytes(remoteId, size)
+                if (!isActive) return@launch
+                if (binary != null && binary.isNotEmpty()) {
+                    callback.onDataReady(ByteArrayInputStream(binary))
+                    return@launch
+                }
                 val bytes = provider.getVideoThumbnailBytes(remoteId, size)
                 if (!isActive) return@launch
                 if (bytes != null && bytes.isNotEmpty()) {
@@ -322,5 +391,5 @@ private class CloudVideoFrameFetcher(
     }
 
     override fun getDataClass(): Class<InputStream> = InputStream::class.java
-    override fun getDataSource(): DataSource = DataSource.LOCAL
+    override fun getDataSource(): DataSource = DataSource.REMOTE
 }

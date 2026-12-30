@@ -111,11 +111,18 @@
 -dontwarn com.google.appengine.**
 -dontwarn org.apache.http.**
 
-# Unified Cloud Providers (Google Photos, Google Drive, Dropbox, MEGA)
+# Unified Cloud Providers (Google Photos, Google Drive, Dropbox, MEGA, Tele2Drive)
 -keep class com.dot.gallery.cloud.unified.** { *; }
 -keep class com.dot.gallery.cloud.google.** { *; }
 -keep class com.dot.gallery.cloud.dropbox.** { *; }
 -keep class com.dot.gallery.cloud.mega.** { *; }
+-keep class com.dot.gallery.cloud.tele2drive.** { *; }
+
+# Tele2Drive TDLib native JNI & ZXing QR generator
+-keep class org.drinkless.tdlib.** { *; }
+-keepclassmembers class org.drinkless.tdlib.** { *; }
+-dontwarn org.drinkless.tdlib.**
+-keep class com.google.zxing.** { *; }
 
 # MEGA Official C++ SDK JNI classes
 -keep class nz.mega.sdk.** { *; }

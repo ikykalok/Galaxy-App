@@ -22,6 +22,7 @@ import okhttp3.Request
 import com.dot.gallery.cloud.core.ProviderType
 import com.dot.gallery.cloud.core.capabilities.RemoteMediaProvider
 import com.dot.gallery.cloud.unified.CloudBinaryContentProvider
+import com.dot.gallery.cloud.unified.CloudProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import java.io.File
@@ -97,33 +98,57 @@ class CloudDataSource private constructor(
             activeSource = fallback
             return fallback.open(dataSpec.buildUpon().setUri(Uri.fromFile(cached)).build())
         }
-        val authHeaders = provider.getAuthHeaders()
-
         val client = CloudFetcherRegistryHolder.okHttpClient ?: okhttp3.OkHttpClient()
         val position = dataSpec.position
         val requestedLength = dataSpec.length
-        val requestBuilder = Request.Builder().url(url)
-            .cacheControl(CacheControl.Builder().noCache().noStore().build())
-        authHeaders.forEach { (key, value) -> requestBuilder.addHeader(key, value) }
 
-        // Support range requests for seeking — also send an explicit length-bounded
-        // range when ExoPlayer knows how many bytes it wants.
-        if (position > 0 || requestedLength != C.LENGTH_UNSET.toLong()) {
-            requestBuilder.addHeader(
-                "Range",
-                if (requestedLength != C.LENGTH_UNSET.toLong()) {
-                    "bytes=$position-${position + requestedLength - 1}"
-                } else {
-                    "bytes=$position-"
-                }
-            )
+        fun executeStreamCall(targetUrl: String): okhttp3.Response {
+            val authHeaders = provider.getAuthHeaders()
+            val requestBuilder = Request.Builder().url(targetUrl)
+                .cacheControl(CacheControl.Builder().noCache().noStore().build())
+            authHeaders.forEach { (key, value) -> requestBuilder.addHeader(key, value) }
+
+            // Support range requests for seeking — also send an explicit length-bounded
+            // range when ExoPlayer knows how many bytes it wants.
+            if (position > 0 || requestedLength != C.LENGTH_UNSET.toLong()) {
+                requestBuilder.addHeader(
+                    "Range",
+                    if (requestedLength != C.LENGTH_UNSET.toLong()) {
+                        "bytes=$position-${position + requestedLength - 1}"
+                    } else {
+                        "bytes=$position-"
+                    }
+                )
+            }
+
+            val call = client.newCall(requestBuilder.build())
+            activeCall = call
+            CloudTrace.d("Video[$providerType] '$remoteId' -> GET $targetUrl (pos=$position)")
+            return CloudTrace.time("Video[$providerType] '$remoteId' open") {
+                call.execute()
+            }
         }
 
-        val call = client.newCall(requestBuilder.build())
-        activeCall = call
-        CloudTrace.d("Video[$providerType] '$remoteId' -> GET $url (pos=$position)")
-        val response = CloudTrace.time("Video[$providerType] '$remoteId' open") {
-            call.execute()
+        var response = executeStreamCall(url)
+        if ((response.code == 401 || response.code == 403) && provider is CloudProvider) {
+            response.close()
+            val refreshed = runBlocking(Dispatchers.IO) { provider.refreshToken() }
+            if (refreshed.isSuccess) {
+                val updatedUrl = provider.getOriginalUrl(remoteId).ifBlank { url }
+                response = executeStreamCall(updatedUrl)
+            } else {
+                if (provider is CloudBinaryContentProvider && appContext != null) {
+                    val dir = File(appContext.cacheDir, "cloud_video_cache").apply { mkdirs() }
+                    val cached = File(dir, "${providerType.name}_${parsed.configId}_${remoteId.hashCode()}.bin")
+                    val ok = runBlocking(Dispatchers.IO) { provider.downloadOriginalToFile(remoteId, cached) }
+                    if (ok && cached.isFile && cached.length() > 0L) {
+                        val fallback = fallbackFactory.createDataSource()
+                        activeSource = fallback
+                        return fallback.open(dataSpec.buildUpon().setUri(Uri.fromFile(cached)).build())
+                    }
+                }
+                throw java.io.IOException("HTTP ${response.code}: auth refresh failed")
+            }
         }
 
         // A 416 past the end of the file means the player is seeking beyond EOF —

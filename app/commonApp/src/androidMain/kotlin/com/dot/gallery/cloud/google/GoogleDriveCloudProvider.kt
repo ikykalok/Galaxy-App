@@ -1,8 +1,11 @@
 package com.dot.gallery.cloud.google
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.media.MediaMetadataRetriever
 import android.net.Uri
+import com.dot.gallery.cloud.core.CloudAlbum
 import com.dot.gallery.cloud.core.CloudServerConfig
 import com.dot.gallery.cloud.core.ConnectionState
 import com.dot.gallery.cloud.core.Disconnectable
@@ -17,8 +20,14 @@ import com.dot.gallery.cloud.unified.CloudFolderItem
 import com.dot.gallery.cloud.unified.CloudMediaFilter
 import com.dot.gallery.cloud.unified.CloudMediaItem
 import com.dot.gallery.cloud.unified.CloudPageResult
+import com.dot.gallery.core.Resource
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -55,6 +64,9 @@ class GoogleDriveCloudProvider(
     private val thumbnailLinks = ConcurrentHashMap<String, String>()
     private val cachedMimeTypes = ConcurrentHashMap<String, String>()
     private val cachedFileNames = ConcurrentHashMap<String, String>()
+    private val folderNamesById = ConcurrentHashMap<String, String>()
+    private val folderParentById = ConcurrentHashMap<String, String?>()
+    private val thumbnailPermits = Semaphore(6)
 
     @Volatile
     private var latestAccessToken: String = ""
@@ -104,14 +116,27 @@ class GoogleDriveCloudProvider(
     }
 
     private suspend fun executeWithAuthRetry(buildRequest: (String) -> Request): okhttp3.Response {
-        val token1 = requireToken()
-        val resp1 = okHttp().newCall(buildRequest(token1)).execute()
-        if (resp1.code != 401) return resp1
-        resp1.close()
-        val token2 = oauthHelper.getValidDriveToken(configId, forceRefresh = true)
-            ?: throw IllegalStateException("Google Drive authorization expired")
-        latestAccessToken = token2
-        return okHttp().newCall(buildRequest(token2)).execute()
+        var token = requireToken()
+        var refreshed = false
+        for (attempt in 0 until 4) {
+            val resp = okHttp().newCall(buildRequest(token)).execute()
+            when {
+                resp.code == 401 && !refreshed -> {
+                    resp.close()
+                    refreshed = true
+                    token = oauthHelper.getValidDriveToken(configId, forceRefresh = true)
+                        ?: throw IllegalStateException("Google Drive authorization expired")
+                    latestAccessToken = token
+                }
+                (resp.code == 429 || resp.code == 503) && attempt < 3 -> {
+                    val retryAfter = resp.header("Retry-After")?.toLongOrNull()?.coerceIn(1L, 10L)
+                    resp.close()
+                    delay(retryAfter?.times(1000L) ?: (500L shl attempt))
+                }
+                else -> return resp
+            }
+        }
+        return okHttp().newCall(buildRequest(token)).execute()
     }
 
     override suspend fun listMedia(
@@ -120,41 +145,46 @@ class GoogleDriveCloudProvider(
         pageSize: Int
     ): Result<CloudPageResult<CloudMediaItem>> = withContext(Dispatchers.IO) {
         runCatching {
+            val targetCount = pageSize.coerceIn(20, 500)
             val parentFilter = if (!folderId.isNullOrBlank() && folderId != ROOT_FOLDER_ID) {
                 " and '${folderId.replace("'", "\\'")}' in parents"
             } else {
                 ""
             }
             val query = "trashed = false and (mimeType contains 'image/' or mimeType contains 'video/')$parentFilter"
-            val urlBuilder = Uri.parse(DRIVE_FILES_URL).buildUpon()
-                .appendQueryParameter("q", query)
-                .appendQueryParameter("spaces", "drive")
-                .appendQueryParameter("orderBy", "modifiedTime desc")
-                .appendQueryParameter("pageSize", pageSize.coerceIn(1, 200).toString())
-                .appendQueryParameter("supportsAllDrives", "true")
-                .appendQueryParameter("includeItemsFromAllDrives", "true")
-                .appendQueryParameter(
-                    "fields",
-                    "nextPageToken,files(id,name,mimeType,size,createdTime,modifiedTime,thumbnailLink,parents,imageMediaMetadata(width,height,time),videoMediaMetadata(width,height,durationMillis))"
-                )
-            if (!pageToken.isNullOrBlank()) {
-                urlBuilder.appendQueryParameter("pageToken", pageToken)
-            }
+            val items = ArrayList<CloudMediaItem>(targetCount)
+            var cursor = pageToken
+            var pagesFetched = 0
 
-            executeWithAuthRetry { token ->
-                Request.Builder()
-                    .url(urlBuilder.build().toString())
-                    .header("Authorization", "Bearer $token")
-                    .get()
-                    .build()
-            }.use { resp ->
-                if (!resp.isSuccessful) {
-                    throw IllegalStateException("Google Drive API HTTP ${resp.code}: ${resp.message}")
+            do {
+                val urlBuilder = Uri.parse(DRIVE_FILES_URL).buildUpon()
+                    .appendQueryParameter("q", query)
+                    .appendQueryParameter("spaces", "drive")
+                    .appendQueryParameter("orderBy", "modifiedTime desc")
+                    .appendQueryParameter("pageSize", targetCount.coerceIn(50, 200).toString())
+                    .appendQueryParameter("supportsAllDrives", "true")
+                    .appendQueryParameter("includeItemsFromAllDrives", "true")
+                    .appendQueryParameter(
+                        "fields",
+                        "nextPageToken,files(id,name,mimeType,size,createdTime,modifiedTime,thumbnailLink,parents,imageMediaMetadata(width,height,time),videoMediaMetadata(width,height,durationMillis))"
+                    )
+                if (!cursor.isNullOrBlank()) {
+                    urlBuilder.appendQueryParameter("pageToken", cursor)
                 }
-                val root = JSONObject(resp.body.string())
-                val nextToken = root.optString("nextPageToken", "").ifBlank { null }
-                val files = root.optJSONArray("files") ?: JSONArray()
-                val items = buildList {
+
+                executeWithAuthRetry { token ->
+                    Request.Builder()
+                        .url(urlBuilder.build().toString())
+                        .header("Authorization", "Bearer $token")
+                        .get()
+                        .build()
+                }.use { resp ->
+                    if (!resp.isSuccessful) {
+                        throw IllegalStateException("Google Drive API HTTP ${resp.code}: ${resp.message}")
+                    }
+                    val root = JSONObject(resp.body.string())
+                    cursor = root.optString("nextPageToken", "").ifBlank { null }
+                    val files = root.optJSONArray("files") ?: JSONArray()
                     for (i in 0 until files.length()) {
                         val obj = files.getJSONObject(i)
                         val id = obj.optString("id")
@@ -188,14 +218,16 @@ class GoogleDriveCloudProvider(
 
                         val createdMs = parseIsoTime(obj.optString("createdTime", ""))
                         val modifiedMs = parseIsoTime(obj.optString("modifiedTime", ""))
+                        val folderName = firstParent?.let { folderNamesById[it] }
+                        val displayPath = if (!folderName.isNullOrBlank()) "$folderName/$name" else name
 
-                        add(
+                        items.add(
                             CloudMediaItem(
                                 remoteId = id,
                                 providerType = providerType,
                                 configId = configId,
                                 name = name,
-                                path = name,
+                                path = displayPath,
                                 parentId = firstParent,
                                 mimeType = resolvedMime,
                                 isVideo = isVideo,
@@ -215,9 +247,156 @@ class GoogleDriveCloudProvider(
                         )
                     }
                 }
-                CloudPageResult(items = items, nextPageToken = nextToken)
-            }
+                pagesFetched++
+            } while (cursor != null && items.size < targetCount && pagesFetched < 5)
+
+            CloudPageResult(items = items, nextPageToken = cursor, hasMore = cursor != null)
         }
+    }
+
+    @Volatile
+    private var resolvedRootFolderId: String? = null
+
+    private suspend fun getActualRootFolderId(): String? {
+        resolvedRootFolderId?.let { return it }
+        return runCatching {
+            executeWithAuthRetry { token ->
+                Request.Builder()
+                    .url("$DRIVE_FILES_URL/root?fields=id,name&supportsAllDrives=true")
+                    .header("Authorization", "Bearer $token")
+                    .get()
+                    .build()
+            }.use { resp ->
+                if (!resp.isSuccessful) return@use null
+                val obj = JSONObject(resp.body.string())
+                val id = obj.optString("id", "").ifBlank { null }
+                if (id != null) {
+                    resolvedRootFolderId = id
+                    folderNamesById.putIfAbsent(id, obj.optString("name", "My Drive").ifBlank { "My Drive" })
+                }
+                id
+            }
+        }.getOrNull()
+    }
+
+    private suspend fun resolveFolderNameFallback(folderId: String): String {
+        folderNamesById[folderId]?.let { return it }
+        if (folderId == ROOT_FOLDER_ID || folderId == resolvedRootFolderId) return "My Drive"
+        return runCatching {
+            executeWithAuthRetry { token ->
+                Request.Builder()
+                    .url("$DRIVE_FILES_URL/${Uri.encode(folderId)}?fields=id,name&supportsAllDrives=true")
+                    .header("Authorization", "Bearer $token")
+                    .get()
+                    .build()
+            }.use { resp ->
+                if (!resp.isSuccessful) return@use null
+                val name = JSONObject(resp.body.string()).optString("name", "").ifBlank { null }
+                if (name != null) folderNamesById[folderId] = name
+                name
+            }
+        }.getOrNull() ?: "Google Drive"
+    }
+
+    private suspend fun fetchAllFoldersMap(): Map<String, CloudFolderItem> {
+        val all = LinkedHashMap<String, CloudFolderItem>()
+        getActualRootFolderId()?.let { rootId ->
+            val rootName = folderNamesById[rootId] ?: "My Drive"
+            all[rootId] = CloudFolderItem(folderId = rootId, name = rootName, path = rootName, parentId = null)
+        }
+        var cursor: String? = null
+        var pages = 0
+        do {
+            val urlBuilder = Uri.parse(DRIVE_FILES_URL).buildUpon()
+                .appendQueryParameter("q", "trashed = false and mimeType = 'application/vnd.google-apps.folder'")
+                .appendQueryParameter("spaces", "drive")
+                .appendQueryParameter("orderBy", "name")
+                .appendQueryParameter("pageSize", "200")
+                .appendQueryParameter("supportsAllDrives", "true")
+                .appendQueryParameter("includeItemsFromAllDrives", "true")
+                .appendQueryParameter("fields", "nextPageToken,files(id,name,parents)")
+            if (!cursor.isNullOrBlank()) {
+                urlBuilder.appendQueryParameter("pageToken", cursor)
+            }
+            executeWithAuthRetry { token ->
+                Request.Builder()
+                    .url(urlBuilder.build().toString())
+                    .header("Authorization", "Bearer $token")
+                    .get()
+                    .build()
+            }.use { resp ->
+                if (!resp.isSuccessful) {
+                    throw IllegalStateException("Google Drive folder list HTTP ${resp.code}")
+                }
+                val root = JSONObject(resp.body.string())
+                cursor = root.optString("nextPageToken", "").ifBlank { null }
+                val files = root.optJSONArray("files") ?: JSONArray()
+                for (i in 0 until files.length()) {
+                    val obj = files.getJSONObject(i)
+                    val id = obj.optString("id")
+                    val name = obj.optString("name")
+                    if (id.isNotBlank() && name.isNotBlank()) {
+                        val parentsArr = obj.optJSONArray("parents")
+                        val pId = if (parentsArr != null && parentsArr.length() > 0) parentsArr.optString(0) else null
+                        folderNamesById[id] = name
+                        folderParentById[id] = pId
+                        all[id] = CloudFolderItem(
+                            folderId = id,
+                            name = name,
+                            path = name,
+                            parentId = pId
+                        )
+                    }
+                }
+            }
+            pages++
+        } while (cursor != null && pages < 100)
+        return all
+    }
+
+    override fun getRemoteAlbums(): Flow<Resource<List<CloudAlbum>>> = flow {
+        val result = runCatching {
+            val folders = fetchAllFoldersMap()
+            val statsByFolder = HashMap<String, Pair<String, Int>>() // folderId -> (newestRemoteId, count)
+            val newestTimeByFolder = HashMap<String, Long>()
+
+            // Scan media metadata pages once to discover every folder containing images/videos
+            // (including My Drive root, nested folders & Shared Drives) without issuing N+1 queries.
+            var cursor: String? = null
+            var pages = 0
+            do {
+                val page = listMedia(folderId = null, pageToken = cursor, pageSize = 200).getOrThrow()
+                for (item in page.items) {
+                    val parentId = item.parentId?.takeIf { it.isNotBlank() } ?: ROOT_FOLDER_ID
+                    val prev = statsByFolder[parentId]
+                    val itemTime = maxOf(item.modifiedAtMillis, item.createdAtMillis)
+                    val prevBestTime = newestTimeByFolder[parentId] ?: Long.MIN_VALUE
+                    val coverId = if (itemTime >= prevBestTime) {
+                        newestTimeByFolder[parentId] = itemTime
+                        item.remoteId
+                    } else {
+                        prev?.first ?: item.remoteId
+                    }
+                    statsByFolder[parentId] = coverId to ((prev?.second ?: 0) + 1)
+                }
+                cursor = page.nextPageToken
+                pages++
+            } while (cursor != null && pages < 200)
+
+            statsByFolder.entries.map { (folderId, stat) ->
+                val folderName = folders[folderId]?.name ?: resolveFolderNameFallback(folderId)
+                CloudAlbum(
+                    remoteId = folderId,
+                    providerType = providerType,
+                    serverConfigId = configId,
+                    name = folderName,
+                    thumbnailAssetId = stat.first,
+                    assetCount = stat.second
+                )
+            }.sortedBy { it.name.lowercase() }
+        }
+        result.onSuccess { emit(Resource.Success(it)) }
+            .onFailure { emit(Resource.Error(it.message ?: "Failed to load Google Drive albums")) }
     }
 
     override suspend fun listFolders(
@@ -258,6 +437,8 @@ class GoogleDriveCloudProvider(
                         val id = obj.optString("id")
                         val name = obj.optString("name")
                         if (id.isNotBlank() && name.isNotBlank()) {
+                            folderNamesById[id] = name
+                            folderParentById[id] = targetParent
                             add(
                                 CloudFolderItem(
                                     folderId = id,
@@ -305,15 +486,9 @@ class GoogleDriveCloudProvider(
             }
         }
 
-    override fun getThumbnailUrl(remoteId: String, size: ThumbnailSize): String {
-        val raw = thumbnailLinks[remoteId].orEmpty()
-        if (raw.isNotBlank()) {
-            val targetPx = if (size == ThumbnailSize.THUMBNAIL) "=s384" else "=s960"
-            return raw.replace(Regex("=s\\d+(-[a-z]+)?$"), targetPx)
-        }
-        val isVid = cachedMimeTypes[remoteId]?.startsWith("video/") == true
-        return if (isVid) "" else getOriginalUrl(remoteId)
-    }
+    // Route all Drive grid/album thumbnails through fetchThumbnailBytes (concurrency-capped Semaphore(6),
+    // clean lh3 no-auth-first fetch + 429 backoff + auto link refresh + video/downsample fallback).
+    override fun getThumbnailUrl(remoteId: String, size: ThumbnailSize): String = ""
 
     override fun getOriginalUrl(remoteId: String): String =
         "$DRIVE_FILES_URL/${Uri.encode(remoteId)}?alt=media"
@@ -329,68 +504,149 @@ class GoogleDriveCloudProvider(
 
     override suspend fun fetchThumbnailBytes(remoteId: String, size: ThumbnailSize): ByteArray? =
         withContext(Dispatchers.IO) {
-            val token = runCatching { requireToken() }.getOrNull() ?: return@withContext null
-            var thumbUrl = thumbnailLinks[remoteId]
-            if (thumbUrl.isNullOrBlank()) {
-                thumbUrl = fetchThumbnailLink(remoteId, token)
-            }
-            if (!thumbUrl.isNullOrBlank()) {
+            thumbnailPermits.withPermit {
                 val targetPx = if (size == ThumbnailSize.THUMBNAIL) "=s384" else "=s960"
-                val sizedUrl = thumbUrl.replace(Regex("=s\\d+(-[a-z]+)?$"), targetPx)
-                val req = Request.Builder()
-                    .url(sizedUrl)
-                    .header("Authorization", "Bearer $token")
-                    .get()
-                    .build()
+                val maxDim = if (size == ThumbnailSize.THUMBNAIL) 384 else 960
+
+                var thumbUrl = thumbnailLinks[remoteId]
+                if (!thumbUrl.isNullOrBlank()) {
+                    fetchDriveThumbUrlBytes(thumbUrl.replace(Regex("=s\\d+(-[a-z]+)?$"), targetPx))
+                        ?.let { return@withPermit it }
+                    // Cached link may have expired; clear and re-fetch fresh thumbnailLink below
+                    thumbnailLinks.remove(remoteId)
+                }
+
+                thumbUrl = fetchThumbnailLink(remoteId)
+                if (!thumbUrl.isNullOrBlank()) {
+                    fetchDriveThumbUrlBytes(thumbUrl.replace(Regex("=s\\d+(-[a-z]+)?$"), targetPx))
+                        ?.let { return@withPermit it }
+                }
+
+                val isVideo = cachedMimeTypes[remoteId]?.startsWith("video/") == true
+                if (isVideo) {
+                    return@withPermit getVideoThumbnailBytes(remoteId, size)
+                }
+
+                // Final image fallback: download alt=media with auth retry and downsample cleanly
                 runCatching {
-                    okHttp().newCall(req).execute().use { r ->
-                        if (r.isSuccessful) {
-                            val bytes = r.body.bytes()
-                            if (bytes.isNotEmpty()) return@withContext bytes
-                        }
+                    executeWithAuthRetry { token ->
+                        Request.Builder()
+                            .url(getOriginalUrl(remoteId))
+                            .header("Authorization", "Bearer $token")
+                            .get()
+                            .build()
+                    }.use { resp ->
+                        if (!resp.isSuccessful) return@use null
+                        val bytes = resp.body.bytes()
+                        if (bytes.isEmpty()) return@use null
+                        downsampleImageBytes(bytes, maxDim) ?: bytes
                     }
+                }.getOrNull()
+            }
+        }
+
+    private suspend fun fetchDriveThumbUrlBytes(url: String): ByteArray? {
+        for (attempt in 0 until 3) {
+            val token = runCatching { requireToken() }.getOrNull()
+            // Drive thumbnailLinks (lh3.googleusercontent.com) typically work directly or with Bearer auth.
+            // Try direct GET first, then Bearer if unauthorized; retry cleanly on 429/503.
+            val req1 = Request.Builder().url(url).get().build()
+            val code = runCatching {
+                okHttp().newCall(req1).execute().use { r ->
+                    if (r.isSuccessful) {
+                        val b = r.body.bytes()
+                        if (b.isNotEmpty()) return b
+                    }
+                    r.code
+                }
+            }.getOrDefault(0)
+
+            if ((code == 401 || code == 403 || code == 0) && !token.isNullOrBlank()) {
+                val reqAuth = Request.Builder().url(url).header("Authorization", "Bearer $token").get().build()
+                val authCode = runCatching {
+                    okHttp().newCall(reqAuth).execute().use { r ->
+                        if (r.isSuccessful) {
+                            val b = r.body.bytes()
+                            if (b.isNotEmpty()) return b
+                        }
+                        r.code
+                    }
+                }.getOrDefault(0)
+                if (authCode == 401) {
+                    oauthHelper.getValidDriveToken(configId, forceRefresh = true)
+                } else if (authCode == 429 || authCode == 503) {
+                    delay(400L shl attempt)
+                    continue
                 }
             }
-            // If Drive didn't serve a thumbnail link (or it expired), fetch fresh or decode video frame
-            val isVideo = cachedMimeTypes[remoteId]?.startsWith("video/") == true
-            if (isVideo) {
-                return@withContext getVideoThumbnailBytes(remoteId, size)
+            if (code == 429 || code == 503) {
+                delay(400L shl attempt)
+                continue
             }
-            null
+            break
         }
+        return null
+    }
+
+    private fun downsampleImageBytes(raw: ByteArray, maxDim: Int): ByteArray? {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(raw, 0, raw.size, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+        var sample = 1
+        while (bounds.outWidth / (sample * 2) >= maxDim && bounds.outHeight / (sample * 2) >= maxDim) {
+            sample *= 2
+        }
+        val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+        val bmp = BitmapFactory.decodeByteArray(raw, 0, raw.size, opts) ?: return null
+        return try {
+            ByteArrayOutputStream().use { out ->
+                bmp.compress(Bitmap.CompressFormat.JPEG, 86, out)
+                out.toByteArray()
+            }
+        } finally {
+            bmp.recycle()
+        }
+    }
 
     override suspend fun getVideoThumbnailBytes(remoteId: String, size: ThumbnailSize): ByteArray? =
         withContext(Dispatchers.IO) {
             runCatching {
-                val token = requireToken()
-                val retriever = MediaMetadataRetriever()
-                try {
-                    retriever.setDataSource(
-                        getOriginalUrl(remoteId),
-                        mapOf("Authorization" to "Bearer $token")
-                    )
-                    val frame = retriever.getFrameAtTime(1_000_000L)
-                        ?: retriever.getFrameAtTime(0L)
-                        ?: return@withContext null
-                    ByteArrayOutputStream().use { baos ->
-                        frame.compress(android.graphics.Bitmap.CompressFormat.JPEG, 85, baos)
-                        frame.recycle()
-                        baos.toByteArray()
+                suspend fun extractWith(token: String): ByteArray? {
+                    val retriever = MediaMetadataRetriever()
+                    return try {
+                        retriever.setDataSource(
+                            getOriginalUrl(remoteId),
+                            mapOf("Authorization" to "Bearer $token")
+                        )
+                        val frame = retriever.getFrameAtTime(1_000_000L)
+                            ?: retriever.getFrameAtTime(0L)
+                            ?: return null
+                        ByteArrayOutputStream().use { baos ->
+                            frame.compress(Bitmap.CompressFormat.JPEG, 85, baos)
+                            frame.recycle()
+                            baos.toByteArray()
+                        }
+                    } finally {
+                        runCatching { retriever.release() }
                     }
-                } finally {
-                    runCatching { retriever.release() }
+                }
+                val token1 = requireToken()
+                extractWith(token1) ?: run {
+                    val refreshed = oauthHelper.getValidDriveToken(configId, forceRefresh = true)
+                    if (!refreshed.isNullOrBlank() && refreshed != token1) extractWith(refreshed) else null
                 }
             }.getOrNull()
         }
 
-    private fun fetchThumbnailLink(remoteId: String, token: String): String? {
+    private suspend fun fetchThumbnailLink(remoteId: String): String? {
         return runCatching {
-            val req = Request.Builder()
-                .url("$DRIVE_FILES_URL/${Uri.encode(remoteId)}?fields=thumbnailLink,mimeType&supportsAllDrives=true")
-                .header("Authorization", "Bearer $token")
-                .get()
-                .build()
-            okHttp().newCall(req).execute().use { resp ->
+            executeWithAuthRetry { token ->
+                Request.Builder()
+                    .url("$DRIVE_FILES_URL/${Uri.encode(remoteId)}?fields=thumbnailLink,mimeType&supportsAllDrives=true")
+                    .header("Authorization", "Bearer $token")
+                    .get()
+                    .build()
+            }.use { resp ->
                 if (!resp.isSuccessful) return null
                 val obj = JSONObject(resp.body.string())
                 val mime = obj.optString("mimeType", "")

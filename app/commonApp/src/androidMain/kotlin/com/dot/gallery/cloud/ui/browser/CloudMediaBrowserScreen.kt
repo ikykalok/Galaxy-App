@@ -38,6 +38,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.DriveFileMove
@@ -50,11 +51,15 @@ import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.LockOpen
 import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material.icons.outlined.PlayCircleOutline
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.SwapHoriz
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
@@ -95,6 +100,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -148,6 +156,9 @@ fun CloudMediaBrowserScreen(
     var pendingDeleteItems by remember { mutableStateOf<List<CloudMediaItem>?>(null) }
     var pendingMoveItems by remember { mutableStateOf<List<CloudMediaItem>?>(null) }
     var pendingTransferItems by remember { mutableStateOf<List<CloudMediaItem>?>(null) }
+    var showTele2DriveEncryptionDialog by remember { mutableStateOf(false) }
+    var tele2DrivePassphrase by remember { mutableStateOf("") }
+    var tele2DrivePassphraseVisible by remember { mutableStateOf(false) }
 
     val editorLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
@@ -284,6 +295,24 @@ fun CloudMediaBrowserScreen(
                                 }
                             }) {
                                 Icon(Icons.Outlined.PhotoLibrary, contentDescription = "Pick more Google Photos")
+                            }
+                        }
+                        if (state.isTele2Drive) {
+                            IconButton(onClick = viewModel::importTele2DriveMedia) {
+                                Icon(Icons.Outlined.PhotoLibrary, contentDescription = "Import Telegram media")
+                            }
+                            IconButton(onClick = {
+                                tele2DrivePassphrase = ""
+                                showTele2DriveEncryptionDialog = true
+                            }) {
+                                Icon(
+                                    if (state.tele2driveEncrypted && !state.tele2driveUnlocked) {
+                                        Icons.Outlined.Lock
+                                    } else {
+                                        Icons.Outlined.LockOpen
+                                    },
+                                    contentDescription = "Tele2Drive encryption"
+                                )
                             }
                         }
                         if (state.canCreateFolder) {
@@ -464,7 +493,11 @@ fun CloudMediaBrowserScreen(
                         modifier = Modifier.fillMaxSize()
                     ) {
                         if (state.folders.isNotEmpty()) {
-                            item(span = { GridItemSpan(maxLineSpan) }) {
+                            item(
+                                key = "__folders__",
+                                span = { GridItemSpan(maxLineSpan) },
+                                contentType = { "folders" }
+                            ) {
                                 LazyRow(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     contentPadding = PaddingValues(vertical = 4.dp)
@@ -486,7 +519,11 @@ fun CloudMediaBrowserScreen(
                             }
                         }
 
-                        items(state.filteredMedia, key = { it.remoteId }) { item ->
+                        items(
+                            items = state.filteredMedia,
+                            key = { it.remoteId },
+                            contentType = { if (it.isVideo) "video" else "image" }
+                        ) { item ->
                             val isSelected = item.remoteId in state.selectedIds
                             val thumbUri = remember(item.remoteId, item.configId) {
                                 CloudMediaFetcher.buildUri(
@@ -689,6 +726,71 @@ fun CloudMediaBrowserScreen(
             },
             dismissButton = {
                 TextButton(onClick = { pendingDeleteItems = null }) { Text("Cancel") }
+            }
+        )
+    }
+
+    if (showTele2DriveEncryptionDialog) {
+        val isExistingVault = state.tele2driveEncrypted
+        AlertDialog(
+            onDismissRequest = { showTele2DriveEncryptionDialog = false },
+            title = {
+                Text(
+                    when {
+                        !isExistingVault -> "Enable Tele2Drive Encryption"
+                        state.tele2driveUnlocked -> "Verify Encryption Password"
+                        else -> "Unlock Encrypted Files"
+                    }
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = if (isExistingVault) {
+                            "Enter your Tele2Drive scrypt + AES-256-CTR password to decrypt encrypted photos and videos."
+                        } else {
+                            "Set an optional password to encrypt new Tele2Drive uploads end-to-end with AES-256-CTR (interoperable with desktop Tele2Drive)."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    OutlinedTextField(
+                        value = tele2DrivePassphrase,
+                        onValueChange = { tele2DrivePassphrase = it },
+                        label = { Text("Encryption password") },
+                        singleLine = true,
+                        visualTransformation = if (tele2DrivePassphraseVisible) {
+                            VisualTransformation.None
+                        } else {
+                            PasswordVisualTransformation()
+                        },
+                        trailingIcon = {
+                            IconButton(onClick = { tele2DrivePassphraseVisible = !tele2DrivePassphraseVisible }) {
+                                Icon(
+                                    if (tele2DrivePassphraseVisible) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
+                                    contentDescription = null
+                                )
+                            }
+                        },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val pass = tele2DrivePassphrase
+                        showTele2DriveEncryptionDialog = false
+                        tele2DrivePassphrase = ""
+                        viewModel.applyTele2DriveEncryptionPassphrase(pass)
+                    }
+                ) {
+                    Text(if (isExistingVault) "Unlock" else "Enable")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showTele2DriveEncryptionDialog = false }) { Text("Cancel") }
             }
         )
     }

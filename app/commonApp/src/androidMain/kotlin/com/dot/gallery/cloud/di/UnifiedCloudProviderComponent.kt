@@ -68,4 +68,16 @@ interface UnifiedCloudProviderComponent {
         override fun create(): MediaCapabilityProvider =
             MegaCloudProvider(context, credentialStore)
     }
+
+    @Singleton
+    @IntoSet
+    @Provides
+    fun provideTele2DriveFactory(
+        context: Context,
+        credentialStore: CloudCredentialStore
+    ): ProviderInstanceFactory = object : ProviderInstanceFactory {
+        override val providerType = ProviderType.TELE2DRIVE
+        override fun create(): MediaCapabilityProvider =
+            com.dot.gallery.cloud.tele2drive.Tele2DriveCloudProvider(context, credentialStore)
+    }
 }

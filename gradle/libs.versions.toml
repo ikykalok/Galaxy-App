@@ -55,6 +55,8 @@ ktor = "3.4.3"
 playServicesAuth = "22.0.0"
 androidxBrowser = "1.10.0"
 dropboxSdk = "8.0.2"
+tdlibAndroid = "0.1.7"
+zxingCore = "3.6.0"
 startupRuntime = "1.2.0"
 uiautomator = "2.4.0"
 composealpha = "1.12.0"
@@ -164,6 +166,8 @@ play-services-auth = { module = "com.google.android.gms:play-services-auth", ver
 androidx-browser = { module = "androidx.browser:browser", version.ref = "androidxBrowser" }
 dropbox-core-sdk = { module = "com.dropbox.core:dropbox-core-sdk", version.ref = "dropboxSdk" }
 dropbox-android-sdk = { module = "com.dropbox.core:dropbox-android-sdk", version.ref = "dropboxSdk" }
+tdlib-core = { module = "io.github.tdlib-android:core", version.ref = "tdlibAndroid" }
+zxing-core = { module = "com.google.zxing:core", version.ref = "zxingCore" }
 
 # Network filesystem providers (SMB / NFS) - gated behind build flags
 smbj = { module = "com.hierynomus:smbj", version.ref = "smbj" }

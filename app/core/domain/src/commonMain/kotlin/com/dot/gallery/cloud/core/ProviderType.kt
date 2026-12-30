@@ -14,6 +14,7 @@ enum class ProviderType(val displayName: String, val isRemote: Boolean) {
     GOOGLE_DRIVE("Google Drive", isRemote = true),
     DROPBOX("Dropbox", isRemote = true),
     MEGA("MEGA", isRemote = true),
+    TELE2DRIVE("Tele2Drive", isRemote = true),
     OWNCLOUD("ownCloud", isRemote = true),
     NEXTCLOUD("Nextcloud", isRemote = true),
     WEBDAV("WebDAV", isRemote = true),

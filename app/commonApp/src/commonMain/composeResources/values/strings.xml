@@ -720,6 +720,7 @@
     <string name="cloud_provider_desc_google_drive">Browse, upload, edit &amp; organize media in Drive</string>
     <string name="cloud_provider_desc_dropbox">OAuth2 PKCE sync, upload, move &amp; delete</string>
     <string name="cloud_provider_desc_mega">End-to-end encrypted storage with 2FA</string>
+    <string name="cloud_provider_desc_tele2drive">Unlimited private Telegram cloud drive</string>
     <string name="cloud_provider_desc_nextcloud">Sign in with your browser</string>
     <string name="cloud_provider_desc_owncloud">Server address, username and app password</string>
     <string name="cloud_provider_desc_webdav">Any server that speaks WebDAV</string>
@@ -729,6 +730,7 @@
     <string name="cloud_help_google_drive">Connect via Google to browse, upload, edit, move, and delete image and video files in Drive.</string>
     <string name="cloud_help_dropbox">Authorize with Dropbox PKCE (no secret embedded) to manage your cloud media.</string>
     <string name="cloud_help_mega">Sign in directly with your MEGA email, password, and optional 2FA code. Passwords are never stored.</string>
+    <string name="cloud_help_tele2drive">Connect via Telegram API credentials (my.telegram.org) using QR code or phone OTP. Files live in a private channel.</string>
     <string name="cloud_browse_media">Browse media</string>
     <string name="cloud_wizard_step_named">Step %1$d of %2$d · %3$s</string>
     <string name="cloud_connect">Connect</string>

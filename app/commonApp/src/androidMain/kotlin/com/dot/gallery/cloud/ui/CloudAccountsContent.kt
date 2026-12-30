@@ -67,6 +67,7 @@ import com.dot.gallery.generated.resources.cloud_provider_desc_google_drive
 import com.dot.gallery.generated.resources.cloud_provider_desc_google_photos
 import com.dot.gallery.generated.resources.cloud_provider_desc_immich
 import com.dot.gallery.generated.resources.cloud_provider_desc_mega
+import com.dot.gallery.generated.resources.cloud_provider_desc_tele2drive
 import com.dot.gallery.generated.resources.cloud_provider_desc_nextcloud
 import com.dot.gallery.generated.resources.cloud_provider_desc_nfs
 import com.dot.gallery.generated.resources.cloud_provider_desc_owncloud
@@ -231,7 +232,8 @@ private fun AccountRow(
         ProviderType.GOOGLE_PHOTOS,
         ProviderType.GOOGLE_DRIVE,
         ProviderType.DROPBOX,
-        ProviderType.MEGA
+        ProviderType.MEGA,
+        ProviderType.TELE2DRIVE
     )
     SettingsItem(
         item = SettingsEntity.Preference(
@@ -273,6 +275,7 @@ private fun ProviderRow(providerType: ProviderType, position: Position, onAdd: (
         ProviderType.GOOGLE_DRIVE -> stringResource(Res.string.cloud_provider_desc_google_drive)
         ProviderType.DROPBOX -> stringResource(Res.string.cloud_provider_desc_dropbox)
         ProviderType.MEGA -> stringResource(Res.string.cloud_provider_desc_mega)
+        ProviderType.TELE2DRIVE -> stringResource(Res.string.cloud_provider_desc_tele2drive)
         ProviderType.NEXTCLOUD -> stringResource(Res.string.cloud_provider_desc_nextcloud)
         ProviderType.OWNCLOUD -> stringResource(Res.string.cloud_provider_desc_owncloud)
         ProviderType.WEBDAV -> stringResource(Res.string.cloud_provider_desc_webdav)

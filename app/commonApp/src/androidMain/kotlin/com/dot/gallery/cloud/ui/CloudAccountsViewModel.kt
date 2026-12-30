@@ -776,7 +776,10 @@ class CloudAccountsViewModel @Inject constructor(
                     pageSize = 500,
                     maxPages = 500,
                     fetchPage = { page, pageSize -> provider.getRemoteAssets(page, pageSize).first() },
-                    onPage = { _, total ->
+                    onPage = { items, total ->
+                        if (items.isNotEmpty()) {
+                            cloudMediaDao.insertAll(items)
+                        }
                         _syncProgress.value = _syncProgress.value + (configId to SyncProgress(
                             isSyncing = true, mediaCount = total, message = "Synced $total media items..."
                         ))
@@ -791,6 +794,7 @@ class CloudAccountsViewModel @Inject constructor(
                         albumCount = resource.data?.size ?: 0
                     }
                 }
+                mediaDistributor.invalidate()
                 _syncProgress.value = _syncProgress.value + (configId to SyncProgress(
                     isSyncing = false, mediaCount = mediaCount, albumCount = albumCount,
                     message = "Done: $mediaCount media, $albumCount albums"

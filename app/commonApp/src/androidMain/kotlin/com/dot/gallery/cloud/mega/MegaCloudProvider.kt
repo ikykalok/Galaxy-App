@@ -3,6 +3,7 @@ package com.dot.gallery.cloud.mega
 import android.content.Context
 import android.media.MediaMetadataRetriever
 import com.dot.gallery.BuildConfig
+import com.dot.gallery.cloud.core.CloudAlbum
 import com.dot.gallery.cloud.core.CloudServerConfig
 import com.dot.gallery.cloud.core.ConnectionState
 import com.dot.gallery.cloud.core.Disconnectable
@@ -17,7 +18,10 @@ import com.dot.gallery.cloud.unified.CloudMediaFilter
 import com.dot.gallery.cloud.unified.CloudMediaItem
 import com.dot.gallery.cloud.unified.CloudPageResult
 import com.dot.gallery.cloud.unified.MegaSessionSecret
+import com.dot.gallery.core.Resource
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -61,7 +65,7 @@ class MegaCloudProvider(
             context = context,
             accountKey = "cfg_${configId.coerceAtLeast(0L)}",
             appKey = BuildConfig.MEGA_APP_KEY,
-            userAgent = "Galaxy/${BuildConfig.VERSION_NAME.ifBlank { "1.0.10" }}"
+            userAgent = "Galaxy/${BuildConfig.VERSION_NAME.ifBlank { "1.0.11" }}"
         )
         engine = created
         return created
@@ -192,22 +196,58 @@ class MegaCloudProvider(
         if (targetHandle != null) {
             return eng.listChildren(targetHandle)
         }
-        // Root view collects immediate root items + first 3 folder levels for an All Media experience
+        // Root view traverses the in-memory decrypted MEGA node tree across all depths
         val result = mutableListOf<MegaNodeSummary>()
-        val queue = ArrayDeque<Pair<Long?, Int>>()
-        queue.add(null to 0)
+        val queue = ArrayDeque<Long?>()
+        queue.add(null)
         val visited = HashSet<Long>()
-        while (queue.isNotEmpty() && result.size < 1200) {
-            val (parent, depth) = queue.removeFirst()
+        while (queue.isNotEmpty()) {
+            val parent = queue.removeFirst()
             val children = eng.listChildren(parent)
             for (child in children) {
                 result.add(child)
-                if (child.isFolder && depth < 3 && visited.add(child.handle)) {
-                    queue.add(child.handle to depth + 1)
+                if (child.isFolder && visited.add(child.handle)) {
+                    queue.add(child.handle)
                 }
             }
         }
         return result
+    }
+
+    override fun getRemoteAlbums(): Flow<Resource<List<CloudAlbum>>> = flow {
+        try {
+            val eng = ensureSession()
+            val allNodes = collectNodes(eng, null)
+            val foldersByHandle = HashMap<Long, MegaNodeSummary>()
+            val mediaByParent = HashMap<Long, MutableList<MegaNodeSummary>>()
+            for (node in allNodes) {
+                if (node.isFolder) {
+                    foldersByHandle[node.handle] = node
+                } else if (node.isFile && CloudMediaFilter.isMediaFile(node.name, null)) {
+                    mediaByParent.getOrPut(node.parentHandle) { mutableListOf() }.add(node)
+                }
+            }
+            val albums = foldersByHandle.values
+                .mapNotNull { folder ->
+                    val members = mediaByParent[folder.handle].orEmpty()
+                    if (members.isEmpty()) return@mapNotNull null
+                    val newest = members.maxByOrNull { maxOf(it.modificationTimeSec, it.creationTimeSec) }
+                    CloudAlbum(
+                        remoteId = folder.handle.toString(),
+                        providerType = providerType,
+                        serverConfigId = configId,
+                        name = folder.name,
+                        assetCount = members.size,
+                        thumbnailAssetId = newest?.handle?.toString(),
+                        createdAt = folder.creationTimeSec * 1000L,
+                        updatedAt = (newest?.modificationTimeSec ?: folder.modificationTimeSec) * 1000L
+                    )
+                }
+                .sortedBy { it.name.lowercase() }
+            emit(Resource.Success(albums))
+        } catch (e: Exception) {
+            emit(Resource.Error(e.message ?: "Failed to load MEGA albums"))
+        }
     }
 
     override suspend fun listFolders(

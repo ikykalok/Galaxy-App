@@ -168,7 +168,9 @@ internal fun matchingLocationMediaIds(
 internal fun usesLiveCloudAlbumMembership(providerType: ProviderType): Boolean =
     providerType == ProviderType.SMB || providerType == ProviderType.NFS ||
         providerType == ProviderType.IMMICH || providerType == ProviderType.WEBDAV ||
-        providerType == ProviderType.NEXTCLOUD || providerType == ProviderType.OWNCLOUD
+        providerType == ProviderType.NEXTCLOUD || providerType == ProviderType.OWNCLOUD ||
+        providerType == ProviderType.GOOGLE_DRIVE || providerType == ProviderType.DROPBOX ||
+        providerType == ProviderType.MEGA || providerType == ProviderType.TELE2DRIVE
 
 /**
  * Album members that should render in the album view. Album endpoints (Immich

@@ -54,12 +54,27 @@ data class MegaSessionSecret(
 )
 
 @Serializable
+data class Tele2DriveSecret(
+    val apiId: Int = 0,
+    val apiHash: String = "",
+    val phoneNumber: String = "",
+    val userId: Long = 0L,
+    val displayName: String = "",
+    val username: String = "",
+    val driveChannelId: Long = 0L,
+    val dbEncryptionKeyBase64: String = "",
+    val encryptionPassphraseHash: String = "",
+    val encryptionEnabled: Boolean = false
+)
+
+@Serializable
 data class CloudAccountSecretBundle(
     val googleDrive: GoogleOAuthSecret? = null,
     val googlePhotos: GoogleOAuthSecret? = null,
     val googlePhotosPickedItems: List<GooglePhotosPickedItem> = emptyList(),
     val dropbox: DropboxSecret? = null,
-    val mega: MegaSessionSecret? = null
+    val mega: MegaSessionSecret? = null,
+    val tele2drive: Tele2DriveSecret? = null
 )
 
 /**
