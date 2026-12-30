@@ -48,6 +48,7 @@ import com.dot.gallery.core.smart.SmartScanPlan
 import com.dot.gallery.data.dao.SmartScanDao
 import com.dot.gallery.data.entity.SmartScanFeature
 import com.dot.gallery.cloud.core.CloudAlbum
+import com.dot.gallery.cloud.core.CloudUri
 import com.dot.gallery.cloud.core.ConnectionState
 import com.dot.gallery.cloud.core.ProviderType
 import com.dot.gallery.cloud.core.SyncState

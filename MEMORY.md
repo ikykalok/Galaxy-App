@@ -68,7 +68,9 @@
   - Local `httpServer*` / `TCP_SERVER_*` stubs stay disabled (libuv HTTP server not compiled into `libmega.so`).
   - Keep strong references to `MegaRequestListenerInterface` / `MegaTransferListenerInterface` in `activeListeners` until `onRequestFinish`/`onTransferFinish` to prevent ART GC mid-RPC; keep `nz.mega.sdk.**` in `proguard-rules.pro`.
 - **Tele2Drive TDLib Auth:** Only send `SetTdlibParameters` once inside `AuthorizationStateWaitTdlibParameters` guarded by `paramsSentForCurrentClient` (`AtomicBoolean`); handle benign `400 Unexpected setTdlibParameters` with `GetAuthorizationState` resync.
-- **`InkTransitionHost` Smoothness:** Read `progress.value` only inside `graphicsLayer { }` / `Canvas { }` (RenderThread draw phase) so Compose performs 0 recompositions during the transition, and apply multi-key theme changes in one atomic DataStore transaction.
+- `InkTransitionHost` & `ThemeAndColoursScreen`: Read `progress.value` only inside `graphicsLayer { }` / `Canvas { }` (RenderThread draw phase) for 0 recompositions/frame; atomic DataStore edit for theme switches; include `animateDpAsState` import whenever animating border widths.
+- Kotlin Delegated Properties: Properties declared with `by ...` (`remember`, `produceState`, `collectAsState`) cannot be smart-cast across `!= null` or `is` checks — assign `val local = delegateProp` first before passing to composables or casting.
+- `SettingsGeneralScreen` / `SettingsGeneralContent`: `SettingsGeneralContent` lives in `commonMain` (`:app:feature:settings`); keep Android-only `Context`/ViewModel lookups in `SettingsGeneralScreen.kt` and pass pure data (`SearchSourceOption`) through `SettingsGeneralState`.
 - **Theme Default:** `ThemeMode.LIGHT` (`SettingsKeys.themeMode = "light"`) is always the fresh-install default.
 - **Dropbox Security:** OAuth 2.0 PKCE only; Dropbox App Secret is never embedded in APK or committed.
 - **GitHub Actions `pipefail` + `SIGPIPE`:** Always redirect `aapt2 dump badging` to a temp file and inspect with `grep -Fq` (never pipe large output to `grep -q` / `head -n1`).
@@ -83,4 +85,11 @@
 - `v1.0.9`: Fast-ported upstream `ReFra 6.0.0` improvements while preserving all Galaxy customizations & branding.
 - `v1.0.10`: Unified 4-Cloud Integration (`Google Photos Picker`, `Google Drive`, `Dropbox` PKCE, `MEGA` E2EE C++ SDK via JNI), media-only browsing, cross-cloud streaming transfers.
 - `v1.0.11`: Added `Tele2Drive` (TDLib Telegram Cloud Drive), fixed MEGA session persistence (`releaseLocalInstance`), fixed Google Drive full pagination & authenticated thumbnails.
-- `v1.0.12` *(current)*: Fixed MEGA auto-display & metered initial index, added top-level cloud folder picker (`Select all` + `Main`), live quota bar (`Unlimited` for Tele2Drive), fixed Tele2Drive `400 Unexpected setTdlibParameters`, fixed Smart Features post-download `manual()` scan + cloud indexing by default, added `Settings -> General -> Search sources` + Cloud Highlights Story Cards, ported Eco Music `Hue` slider & RenderThread 120Hz `InkTransitionOverlay`.
+- `v1.0.12` *(current)*: Fixed MEGA auto-display & metered initial index, added top-level cloud folder picker (`Select all` + `Main`), live quota bar (`Unlimited` for Tele2Drive), fixed Tele2Drive `400 Unexpected setTdlibParameters` + delegated QR smart-cast, fixed `MediaDistributorImpl` `CloudUri` import & `ThemeAndColoursScreen` `animateDpAsState` import, fixed Smart Features post-download `manual()` scan + cloud indexing by default, added `Settings -> General -> Search sources` + Cloud Highlights Story Cards, ported Eco Music `Hue` slider & RenderThread 120Hz `InkTransitionOverlay`.
+
+---
+
+## 7. Update Protocol
+1. After finishing any feature, bug fix, or release, bump the version/code snapshot in Section 1 and append a 1-line summary under Section 6.
+2. Whenever a new file is added or relocated, update [`CODEBASE_MAP.md`](./CODEBASE_MAP.md) in the same commit.
+3. Record any non-obvious compiler, ProGuard/R8, Room, native SDK, or CI gotcha under Section 5 so it is never repeated.

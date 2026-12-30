@@ -643,7 +643,8 @@ fun UnifiedCloudConnectScreen(
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
-                                if (tele2driveQrBitmap != null) {
+                                val qrBitmap = tele2driveQrBitmap
+                                if (qrBitmap != null) {
                                     Box(
                                         modifier = Modifier
                                             .size(224.dp)
@@ -653,7 +654,7 @@ fun UnifiedCloudConnectScreen(
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Image(
-                                            bitmap = tele2driveQrBitmap,
+                                            bitmap = qrBitmap,
                                             contentDescription = "Telegram login QR code",
                                             modifier = Modifier.size(200.dp)
                                         )
