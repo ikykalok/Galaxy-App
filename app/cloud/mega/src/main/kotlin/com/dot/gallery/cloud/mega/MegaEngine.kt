@@ -199,7 +199,7 @@ class MegaEngine(
         val mega = runCatching { requireApi() }.getOrNull() ?: return@withContext emptySet()
         buildSet {
             mega.getRubbishNode()?.getHandle()?.takeIf { it != MegaApiJava.INVALID_HANDLE }?.let(::add)
-            mega.getInboxNode()?.getHandle()?.takeIf { it != MegaApiJava.INVALID_HANDLE }?.let(::add)
+            mega.getVaultNode()?.getHandle()?.takeIf { it != MegaApiJava.INVALID_HANDLE }?.let(::add)
         }
     }
 
