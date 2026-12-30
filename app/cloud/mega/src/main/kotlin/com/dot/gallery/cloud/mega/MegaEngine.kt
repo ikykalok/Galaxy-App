@@ -577,12 +577,12 @@ class MegaEngine(
         private val loggerRegistered = AtomicBoolean(false)
         private val recentSdkWarnings: MutableList<String> = Collections.synchronizedList(ArrayList())
         private val sdkLogger = object : MegaLoggerInterface {
-            override fun log(time: String?, loglevel: Int, source: String?, message: String?) {
-                if (loglevel <= MegaApiJava.LOG_LEVEL_WARNING && !message.isNullOrBlank()) {
+            override fun log(time: String, logLevel: Int, source: String, message: String) {
+                if (logLevel <= MegaApiJava.LOG_LEVEL_WARNING && message.isNotBlank()) {
                     val sanitized = message.replace(Regex("[\\w._%+-]+@[\\w.-]+\\.[A-Za-z]{2,}"), "<email>")
                     synchronized(recentSdkWarnings) {
                         if (recentSdkWarnings.size >= 12) recentSdkWarnings.removeAt(0)
-                        recentSdkWarnings.add("${source.orEmpty()}: $sanitized")
+                        recentSdkWarnings.add("${source}: $sanitized")
                     }
                 }
             }

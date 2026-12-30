@@ -32,7 +32,7 @@ interface MegaTransferListenerInterface {
 }
 
 interface MegaLoggerInterface {
-    fun log(time: String?, loglevel: Int, source: String?, message: String?)
+    fun log(time: String, logLevel: Int, source: String, message: String)
 }
 
 open class MegaError {
@@ -166,10 +166,14 @@ open class MegaApiJava(
 
     companion object {
         const val INVALID_HANDLE: Long = -1L
-        const val LOG_LEVEL_ERROR = 2
+        const val LOG_LEVEL_ERROR = 1
+        const val LOG_LEVEL_WARNING = 2
 
         @JvmStatic
         fun setLogLevel(logLevel: Int) {}
+
+        @JvmStatic
+        fun addLoggerObject(logger: MegaLoggerInterface?) {}
     }
 }
 
