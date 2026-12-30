@@ -46,7 +46,7 @@ import java.util.Collections
 class Tele2DriveCloudProvider(
     private val context: Context,
     private val credentialStore: CloudCredentialStore
-) : BaseUnifiedRemoteProvider(), Disconnectable {
+) : BaseUnifiedRemoteProvider(context), Disconnectable {
 
     override val providerType: ProviderType = ProviderType.TELE2DRIVE
     override val capabilities: Set<ProviderCapability> = setOf(

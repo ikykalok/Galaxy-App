@@ -40,7 +40,7 @@ import java.util.concurrent.ConcurrentHashMap
 class MegaCloudProvider(
     private val context: Context,
     private val credentialStore: CloudCredentialStore
-) : BaseUnifiedRemoteProvider(), Disconnectable {
+) : BaseUnifiedRemoteProvider(context), Disconnectable {
 
     override val providerType: ProviderType = ProviderType.MEGA
     override val capabilities: Set<ProviderCapability> = setOf(

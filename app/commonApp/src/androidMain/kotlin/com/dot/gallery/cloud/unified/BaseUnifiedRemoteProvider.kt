@@ -1,5 +1,6 @@
 package com.dot.gallery.cloud.unified
 
+import android.content.Context
 import com.dot.gallery.cloud.core.CloudAlbum
 import com.dot.gallery.cloud.core.CloudAuthToken
 import com.dot.gallery.cloud.core.CloudServerConfig
@@ -14,11 +15,17 @@ import com.dot.gallery.cloud.core.capabilities.SyncCapableProvider
 import com.dot.gallery.cloud.core.capabilities.SyncDelta
 import com.dot.gallery.core.Resource
 import com.dot.gallery.data.entity.CloudMediaEntity
+import com.dot.gallery.domain.model.Media
+import com.dot.gallery.domain.uri.Uri
+import com.dot.gallery.domain.util.getUri
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.withContext
+import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -26,7 +33,9 @@ import java.util.concurrent.ConcurrentHashMap
  * [RemoteMediaProvider] registry and media pipelines (Sketch, ExoPlayer, ZoomImage,
  * CloudAccountsScreen, and CloudProviderSettingsScreen).
  */
-abstract class BaseUnifiedRemoteProvider : CloudProvider, RemoteMediaProvider, SyncCapableProvider, CloudBinaryContentProvider, Disconnectable {
+abstract class BaseUnifiedRemoteProvider(
+    protected val appContext: Context
+) : CloudProvider, RemoteMediaProvider, SyncCapableProvider, CloudBinaryContentProvider, Disconnectable {
 
     protected val _connectionState = MutableStateFlow(ConnectionState.DISCONNECTED)
     override val connectionState: StateFlow<ConnectionState> = _connectionState.asStateFlow()
@@ -135,26 +144,76 @@ abstract class BaseUnifiedRemoteProvider : CloudProvider, RemoteMediaProvider, S
         emit(Resource.Success(items))
     }
 
-    override suspend fun getSyncDelta(lastWatermark: Long, reconcileIndex: Boolean): Result<SyncDelta> {
+    override suspend fun getSyncDelta(timestamp: Long, reconcileIndex: Boolean): Result<SyncDelta> {
         return runCatching {
             val all = ArrayList<CloudMediaEntity>()
             var cursor: String? = null
             var pages = 0
-            val maxPages = if (reconcileIndex || lastWatermark <= 0L) 200 else 5
+            val maxPages = if (reconcileIndex || timestamp <= 0L) 200 else 5
             do {
                 val pageRes = listMedia(folderId = null, pageToken = cursor, pageSize = 200).getOrThrow()
                 all.addAll(pageRes.items.map { it.toEntity() })
                 cursor = pageRes.nextPageToken
                 pages++
             } while (cursor != null && pages < maxPages)
+            val distinct = all.distinctBy { it.remoteId }
             SyncDelta(
-                items = all.distinctBy { it.remoteId },
+                items = distinct,
                 deletedRemoteIds = emptyList(),
-                nextCursor = cursor,
-                isComplete = (cursor == null && (reconcileIndex || lastWatermark <= 0L))
+                completeRemoteIds = if (cursor == null && (reconcileIndex || timestamp <= 0L)) {
+                    distinct.map { it.remoteId }
+                } else {
+                    null
+                }
             )
         }
     }
+
+    override suspend fun uploadAsset(
+        localMedia: Media,
+        targetPath: String?
+    ): Result<CloudMediaEntity> = withContext(Dispatchers.IO) {
+        if (!supportsUpload) {
+            return@withContext Result.failure(UnsupportedOperationException("$providerType does not support uploads"))
+        }
+        runCatching {
+            val uri = localMedia.getUri()
+            val resolver = appContext.contentResolver
+            val folderId = targetPath?.trim('/')?.ifBlank { null }
+            val fileSize = localMedia.size.takeIf { it > 0L } ?: run {
+                resolver.openAssetFileDescriptor(uri, "r")?.use { it.length } ?: 0L
+            }.coerceAtLeast(0L)
+            uploadStream(
+                folderId = folderId,
+                fileName = localMedia.label,
+                mimeType = localMedia.mimeType.ifBlank { "application/octet-stream" },
+                totalBytes = fileSize,
+                inputStreamProvider = {
+                    resolver.openInputStream(uri)
+                        ?: throw IllegalStateException("Cannot open local media URI: $uri")
+                }
+            ).getOrThrow().toEntity()
+        }
+    }
+
+    override suspend fun downloadAsset(remoteId: String): Result<Uri> = withContext(Dispatchers.IO) {
+        runCatching {
+            val cacheDir = File(appContext.cacheDir, "cloud_sync_downloads").apply { mkdirs() }
+            val safeName = remoteId.substringAfterLast('/')
+                .replace(Regex("[^A-Za-z0-9._-]"), "_")
+                .ifBlank { "cloud_media" }
+            val target = File(cacheDir, "${System.currentTimeMillis()}_$safeName")
+            if (!downloadOriginalToFile(remoteId, target) || !target.isFile || target.length() <= 0L) {
+                downloadStream(remoteId).getOrThrow().use { input ->
+                    target.outputStream().buffered().use { out -> input.copyTo(out) }
+                }
+            }
+            Uri.fromFile(target)
+        }
+    }
+
+    override suspend fun bulkUploadCheck(hashes: List<String>): Result<Map<String, Boolean>> =
+        Result.success(hashes.associateWith { false })
 
     override fun getRemoteAlbums(): Flow<Resource<List<CloudAlbum>>> = flow {
         if (!supportsFolders) {

@@ -47,7 +47,7 @@ class GooglePhotosCloudProvider(
     private val context: Context,
     private val oauthHelper: GoogleOAuthHelper,
     private val credentialStore: CloudCredentialStore
-) : BaseUnifiedRemoteProvider(), Disconnectable {
+) : BaseUnifiedRemoteProvider(context), Disconnectable {
 
     override val providerType: ProviderType = ProviderType.GOOGLE_PHOTOS
     override val supportsFolders: Boolean = false
