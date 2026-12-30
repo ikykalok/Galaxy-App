@@ -41,9 +41,11 @@ import androidx.compose.material.icons.outlined.Warning
 import androidx.compose.material.icons.outlined.Wifi
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -63,6 +65,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.dot.gallery.cloud.core.CloudLibraryScope
@@ -182,6 +185,7 @@ fun CloudProviderSettingsContent(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val intervalSheet = rememberAppBottomSheetState()
+    val foldersSheet = rememberAppBottomSheetState()
     var showDeleteDialog by rememberSaveable(config.id) {
         mutableStateOf(initialDialog == CloudProviderSettingsDialog.DELETE_ACCOUNT)
     }
@@ -314,6 +318,25 @@ fun CloudProviderSettingsContent(
                 )
             )
         }
+        val totalFolders = state.topLevelFolders.size
+        val enabledFolders = state.topLevelFolders.count { it.folderId !in state.excludedFolderKeys }
+        val foldersSummary = when {
+            state.loadingFolders && totalFolders == 0 -> "Loading folders..."
+            totalFolders == 0 -> "All folders"
+            state.excludedFolderKeys.isEmpty() || enabledFolders == totalFolders -> "All folders ($totalFolders)"
+            else -> "$enabledFolders of $totalFolders folders"
+        }
+        add(
+            SettingsEntity.Preference(
+                icon = Icons.Outlined.FolderOpen,
+                title = "Folders to show",
+                summary = foldersSummary,
+                onClick = {
+                    actions.refreshFolders()
+                    scope.launch { foldersSheet.show() }
+                },
+            )
+        )
         if (config.providerType in libraryScopeProviders) {
             add(
                 SettingsEntity.Preference(
@@ -485,6 +508,98 @@ fun CloudProviderSettingsContent(
             }
         }
     }
+
+    ModalSheet(
+        sheetState = foldersSheet,
+        title = "Folders to show",
+        subtitle = "Only checked top-level folders appear in Timeline, Albums, Highlights & Search. Unchecking a folder hides all subfolders inside it.",
+        content = {
+            val folders = state.topLevelFolders
+            val allChecked = folders.isNotEmpty() && folders.all { it.folderId !in state.excludedFolderKeys }
+            Column(modifier = Modifier.padding(bottom = 24.dp)) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(enabled = folders.isNotEmpty()) {
+                            actions.setAllFoldersVisible(!allChecked)
+                        }
+                        .padding(horizontal = 20.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Checkbox(
+                        checked = allChecked,
+                        enabled = folders.isNotEmpty(),
+                        onCheckedChange = { actions.setAllFoldersVisible(it) },
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Select all",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Text(
+                            text = "${folders.count { it.folderId !in state.excludedFolderKeys }} of ${folders.size} visible",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                HorizontalDivider(
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
+                )
+                if (state.loadingFolders && folders.isEmpty()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(24.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        CircularProgressIndicator(modifier = Modifier.size(24.dp))
+                    }
+                } else {
+                    folders.forEach { folder ->
+                        val isChecked = folder.folderId !in state.excludedFolderKeys
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { actions.setFolderVisible(folder.folderId, !isChecked) }
+                                .padding(horizontal = 20.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Checkbox(
+                                checked = isChecked,
+                                onCheckedChange = { actions.setFolderVisible(folder.folderId, it) },
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = folder.name,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    fontWeight = if (folder.isMainRoot) FontWeight.SemiBold else FontWeight.Normal,
+                                )
+                                if (folder.isMainRoot) {
+                                    Text(
+                                        text = "Files placed directly in account root (${folder.mediaCount})",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                } else if (folder.mediaCount > 0) {
+                                    Text(
+                                        text = "${folder.mediaCount} items",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    )
 
     ModalSheet(
         sheetState = intervalSheet,
@@ -740,7 +855,8 @@ private fun AccountSummary(
         modifier = modifier,
     ) {
         if (storage != null) {
-            val pct = storage.usedPercentage
+            val isUnlimited = storage.totalBytes < 0L || storage.totalFormatted.equals("Unlimited", ignoreCase = true)
+            val pct = if (isUnlimited) 0.0 else storage.usedPercentage
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -754,21 +870,27 @@ private fun AccountSummary(
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     Text(
-                        text = storage.usedFormatted,
+                        text = storage.usedFormatted.ifBlank { Formatter.formatShortFileSize(LocalContext.current, storage.usedBytes) },
                         style = MaterialTheme.typography.titleLarge,
                         color = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.alignByBaseline()
                     )
                     Text(
-                        text = stringResource(Res.string.cloud_settings_storage_of, storage.totalFormatted),
+                        text = stringResource(
+                            Res.string.cloud_settings_storage_of,
+                            storage.totalFormatted.ifBlank {
+                                if (isUnlimited) "Unlimited" else Formatter.formatShortFileSize(LocalContext.current, storage.totalBytes)
+                            }
+                        ),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.alignByBaseline()
                     )
                 }
                 CloudProgressBar(
-                    progress = (pct / 100.0).toFloat(),
+                    progress = if (isUnlimited) 0.06f else (pct / 100.0).toFloat(),
                     color = when {
+                        isUnlimited -> MaterialTheme.colorScheme.primary
                         pct > 90 -> MaterialTheme.colorScheme.error
                         pct > 75 -> MaterialTheme.colorScheme.tertiary
                         else -> MaterialTheme.colorScheme.primary

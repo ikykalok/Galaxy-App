@@ -1,6 +1,8 @@
 package com.dot.gallery.cloud.mega
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.system.Os
 import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.Dispatchers
@@ -17,6 +19,7 @@ import nz.mega.sdk.MegaRequest
 import nz.mega.sdk.MegaRequestListenerInterface
 import nz.mega.sdk.MegaTransfer
 import nz.mega.sdk.MegaTransferListenerInterface
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.security.KeyStore
 import java.security.cert.X509Certificate
@@ -168,6 +171,12 @@ class MegaEngine(
             check(fetchError.code == MegaError.API_OK) {
                 humanReadableError(fetchError.code, fetchError.message)
             }
+            if (mega.getRootNode() == null) {
+                // Retry once if the SDK reported OK before root node materialized
+                withTimeoutOrNull(FETCH_NODES_TIMEOUT_MS) {
+                    awaitRequestError { listener -> mega.fetchNodes(listener) }
+                }
+            }
             mega.getMyEmail()?.takeIf { it.isNotBlank() } ?: "MEGA"
         }
     }
@@ -184,6 +193,14 @@ class MegaEngine(
 
     suspend fun getRootHandle(): Long = withContext(Dispatchers.IO) {
         requireApi().getRootNode()?.getHandle() ?: MegaApiJava.INVALID_HANDLE
+    }
+
+    suspend fun getExcludedSystemHandles(): Set<Long> = withContext(Dispatchers.IO) {
+        val mega = runCatching { requireApi() }.getOrNull() ?: return@withContext emptySet()
+        buildSet {
+            mega.getRubbishNode()?.getHandle()?.takeIf { it != MegaApiJava.INVALID_HANDLE }?.let(::add)
+            mega.getInboxNode()?.getHandle()?.takeIf { it != MegaApiJava.INVALID_HANDLE }?.let(::add)
+        }
     }
 
     suspend fun listChildren(parentHandle: Long?): List<MegaNodeSummary> = withContext(Dispatchers.IO) {
@@ -228,27 +245,86 @@ class MegaEngine(
         val node = mega.getNodeByHandle(nodeHandle) ?: return@withContext null
         val wantPreview = preferPreview && node.hasPreview()
         val wantThumb = node.hasThumbnail()
-        if (!wantPreview && !wantThumb) return@withContext null
 
         val tmpDir = File(context.cacheDir, "mega_thumbs").apply { mkdirs() }
         val target = File(tmpDir, "m_${nodeHandle}_${if (wantPreview) "p" else "t"}.jpg")
-        if (target.exists()) target.delete()
+        if (target.isFile && target.length() > 0L) {
+            return@withContext runCatching { target.readBytes() }.getOrNull()
+        }
 
-        val err = awaitRequestError { listener ->
-            if (wantPreview) {
-                mega.getPreview(node, target.absolutePath, listener)
-            } else {
-                mega.getThumbnail(node, target.absolutePath, listener)
+        if (wantPreview || wantThumb) {
+            val err = awaitRequestError { listener ->
+                if (wantPreview) {
+                    mega.getPreview(node, target.absolutePath, listener)
+                } else {
+                    mega.getThumbnail(node, target.absolutePath, listener)
+                }
+            }
+            if (err.code == MegaError.API_OK && target.isFile && target.length() > 0L) {
+                trimThumbCacheIfNeeded(tmpDir)
+                return@withContext runCatching { target.readBytes() }.getOrNull()
+            }
+            target.delete()
+        }
+
+        // Fallback: if MEGA has no pre-generated thumbnail/preview attribute for an image
+        // (common on web/CLI/rclone uploads), download & downsample up to 25 MB once and cache it.
+        val name = node.getName().orEmpty()
+        val sizeBytes = node.getSize().coerceAtLeast(0L)
+        if (node.isFile() && sizeBytes in 1L..MAX_THUMB_FALLBACK_IMAGE_BYTES && isImageFilename(name)) {
+            val rawTmp = File(tmpDir, "m_raw_${nodeHandle}.bin")
+            try {
+                if (downloadNodeToFile(nodeHandle, rawTmp).isSuccess && rawTmp.isFile && rawTmp.length() > 0L) {
+                    val maxDim = if (preferPreview) 1080 else 480
+                    val jpeg = decodeDownsampledJpeg(rawTmp, maxDim)
+                    if (jpeg != null && jpeg.isNotEmpty()) {
+                        runCatching { target.writeBytes(jpeg) }
+                        trimThumbCacheIfNeeded(tmpDir)
+                        return@withContext jpeg
+                    }
+                }
+            } finally {
+                rawTmp.delete()
             }
         }
+        null
+    }
+
+    private fun isImageFilename(name: String): Boolean {
+        val ext = name.substringAfterLast('.', "").lowercase()
+        return ext in setOf("jpg", "jpeg", "png", "webp", "heic", "heif", "bmp", "gif")
+    }
+
+    private fun decodeDownsampledJpeg(file: File, maxDim: Int): ByteArray? = runCatching {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(file.absolutePath, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@runCatching null
+        var sampleSize = 1
+        while (bounds.outWidth / sampleSize > maxDim || bounds.outHeight / sampleSize > maxDim) {
+            sampleSize *= 2
+        }
+        val opts = BitmapFactory.Options().apply { inSampleSize = sampleSize }
+        val bmp = BitmapFactory.decodeFile(file.absolutePath, opts) ?: return@runCatching null
         try {
-            if (err.code == MegaError.API_OK && target.isFile && target.length() > 0L) {
-                target.readBytes()
-            } else {
-                null
+            ByteArrayOutputStream().use { baos ->
+                bmp.compress(Bitmap.CompressFormat.JPEG, 85, baos)
+                baos.toByteArray()
             }
         } finally {
-            target.delete()
+            bmp.recycle()
+        }
+    }.getOrNull()
+
+    private fun trimThumbCacheIfNeeded(dir: File) {
+        runCatching {
+            val files = dir.listFiles()?.toList() ?: return@runCatching
+            var total = files.sumOf { it.length() }
+            if (total <= 96L * 1024 * 1024) return@runCatching
+            files.sortedBy { it.lastModified() }.forEach { f ->
+                if (total <= 64L * 1024 * 1024) return@runCatching
+                val len = f.length()
+                if (f.delete()) total -= len
+            }
         }
     }
 
@@ -573,6 +649,7 @@ class MegaEngine(
         private const val DEFAULT_PUBLIC_APP_KEY = "l4cmkI7B"
         private const val RPC_TIMEOUT_MS = 45_000L
         private const val FETCH_NODES_TIMEOUT_MS = 90_000L
+        private const val MAX_THUMB_FALLBACK_IMAGE_BYTES = 25L * 1024 * 1024
         private val loadAttempted = AtomicBoolean(false)
         private val loggerRegistered = AtomicBoolean(false)
         private val recentSdkWarnings: MutableList<String> = Collections.synchronizedList(ArrayList())

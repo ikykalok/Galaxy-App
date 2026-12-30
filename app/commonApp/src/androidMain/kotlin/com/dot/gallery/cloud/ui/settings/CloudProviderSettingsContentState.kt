@@ -6,6 +6,7 @@
 package com.dot.gallery.cloud.ui.settings
 
 import com.dot.gallery.cloud.core.CloudStorageInfo
+import com.dot.gallery.cloud.core.CloudTopLevelFolder
 import com.dot.gallery.cloud.core.ConnectionState
 import com.dot.gallery.cloud.ui.CloudAccountsViewModel
 import com.dot.gallery.data.dao.PendingDownloadInfo
@@ -26,4 +27,7 @@ data class CloudProviderSettingsContentState(
     val removingCopies: Boolean = false,
     val deleting: Boolean = false,
     val deletionFailed: Boolean = false,
+    val topLevelFolders: List<CloudTopLevelFolder> = emptyList(),
+    val loadingFolders: Boolean = false,
+    val excludedFolderKeys: Set<String> = emptySet(),
 )

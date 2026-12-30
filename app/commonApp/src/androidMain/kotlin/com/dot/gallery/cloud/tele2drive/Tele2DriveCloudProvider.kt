@@ -808,7 +808,7 @@ class Tele2DriveCloudProvider(
                     ?: secret?.phoneNumber.orEmpty(),
                 displayName = secret?.displayName.orEmpty().ifBlank { "Tele2Drive" },
                 usedBytes = used,
-                totalBytes = 0L, // Telegram unlimited cloud storage
+                totalBytes = -1L, // Telegram unlimited cloud storage
                 isReadOnly = false
             )
         }

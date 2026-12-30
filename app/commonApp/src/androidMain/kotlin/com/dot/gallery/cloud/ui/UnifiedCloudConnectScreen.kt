@@ -55,6 +55,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -91,6 +92,7 @@ import com.google.zxing.qrcode.QRCodeWriter
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.jetbrains.compose.resources.stringResource
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -140,9 +142,13 @@ fun UnifiedCloudConnectScreen(
     val tele2driveStage by (tele2driveSession?.client?.authStage?.collectAsState()
         ?: remember { mutableStateOf(Tele2DriveAuthStage.Uninitialized) })
 
-    val tele2driveQrBitmap = remember(tele2driveStage) {
+    val tele2driveQrBitmap by produceState<ImageBitmap?>(initialValue = null, tele2driveStage) {
         val link = (tele2driveStage as? Tele2DriveAuthStage.WaitQrConfirmation)?.qrLink
-        if (link.isNullOrBlank()) null else generateQrImageBitmap(link)
+        value = if (link.isNullOrBlank()) {
+            null
+        } else {
+            withContext(Dispatchers.Default) { generateQrImageBitmap(link) }
+        }
     }
 
     LaunchedEffect(tele2driveStage, tele2driveSession, tele2driveUsePhone) {
@@ -151,6 +157,7 @@ fun UnifiedCloudConnectScreen(
             is Tele2DriveAuthStage.WaitPhoneOrQr -> {
                 if (!tele2driveUsePhone) {
                     isWorking = true
+                    errorText = null
                     statusText = "Generating Telegram QR login code..."
                     session.client.requestQrCode()
                         .onSuccess {
@@ -169,14 +176,17 @@ fun UnifiedCloudConnectScreen(
             }
             is Tele2DriveAuthStage.WaitQrConfirmation -> {
                 isWorking = false
+                errorText = null
                 statusText = null
             }
             is Tele2DriveAuthStage.WaitOtpCode -> {
                 isWorking = false
+                errorText = null
                 statusText = "Enter the verification code sent to your Telegram app or SMS."
             }
             is Tele2DriveAuthStage.WaitPassword -> {
                 isWorking = false
+                errorText = null
                 statusText = if (st.hint.isNotBlank()) "Two-step verification required (hint: ${st.hint})" else "Two-step verification password required."
             }
             is Tele2DriveAuthStage.Ready -> {
@@ -836,12 +846,17 @@ fun UnifiedCloudConnectScreen(
                                     errorText = "Enter a valid Telegram numeric API ID and 32-char API Hash from my.telegram.org/auth."
                                     return@Button
                                 }
-                                isWorking = true
-                                statusText = "Initializing Telegram client..."
-                                tele2driveSession = coordinator.startTele2DriveSetup(
-                                    apiId = parsedId,
-                                    apiHash = tele2driveApiHash.trim()
-                                )
+                                scope.launch {
+                                    isWorking = true
+                                    errorText = null
+                                    statusText = "Initializing Telegram client..."
+                                    tele2driveSession = withContext(Dispatchers.IO) {
+                                        coordinator.startTele2DriveSetup(
+                                            apiId = parsedId,
+                                            apiHash = tele2driveApiHash.trim()
+                                        )
+                                    }
+                                }
                             } else {
                                 when (tele2driveStage) {
                                     is Tele2DriveAuthStage.WaitPassword -> {
@@ -945,7 +960,7 @@ fun UnifiedCloudConnectScreen(
 private fun generateQrImageBitmap(content: String, sizePx: Int = 512): ImageBitmap? {
     return runCatching {
         val hints = mapOf(
-            EncodeHintType.MARGIN to 1
+            EncodeHintType.MARGIN to 2
         )
         val matrix = QRCodeWriter().encode(content, BarcodeFormat.QR_CODE, sizePx, sizePx, hints)
         val pixels = IntArray(sizePx * sizePx)

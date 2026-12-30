@@ -9,6 +9,7 @@ import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.HighQuality
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Keyboard
+import androidx.compose.material.icons.outlined.ManageSearch
 import androidx.compose.material.icons.outlined.PhonelinkErase
 import androidx.compose.material.icons.outlined.RestoreFromTrash
 import androidx.compose.material.icons.outlined.Speed
@@ -16,8 +17,24 @@ import androidx.compose.material.icons.outlined.TaskAlt
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.Vibration
 import kotlin.math.roundToInt
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -97,8 +114,9 @@ private const val DETAIL_DELETE_SCOPE = "delete_scope"
 private const val DETAIL_VIBRATIONS = "vibrations"
 private const val DETAIL_LAUNCH_SCREEN = "launch_screen"
 private const val DETAIL_OPEN_KEYBOARD = "open_keyboard"
+private const val DETAIL_SEARCH_SOURCES = "search_sources"
 
-@OptIn(ExperimentalComposeUiApi::class)
+@OptIn(ExperimentalComposeUiApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsGeneralContent(
     state: SettingsGeneralState,
@@ -222,6 +240,57 @@ fun SettingsGeneralContent(
                 description = stringResource(Res.string.allow_vibrations_description),
             )
         }
+        DETAIL_SEARCH_SOURCES -> {
+            BackHandler { detailKey = null }
+            Scaffold(
+                topBar = {
+                    TopAppBar(
+                        title = { Text("Search sources") },
+                        navigationIcon = {
+                            IconButton(onClick = { detailKey = null }) {
+                                Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = null)
+                            }
+                        }
+                    )
+                }
+            ) { innerPadding ->
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    item(key = "search_sources_header") {
+                        com.dot.gallery.core.ui.components.SettingsItem(
+                            item = SettingsEntity.Header(
+                                title = "Choose which device storage and cloud accounts are included in Search & Smart Search results. Does not affect Home or Albums."
+                            )
+                        )
+                    }
+                    itemsIndexed(
+                        state.searchSources,
+                        key = { _, item -> item.key }
+                    ) { index, source ->
+                        val pos = when {
+                            state.searchSources.size == 1 -> Position.Alone
+                            index == 0 -> Position.Top
+                            index == state.searchSources.lastIndex -> Position.Bottom
+                            else -> Position.Middle
+                        }
+                        com.dot.gallery.core.ui.components.SettingsItem(
+                            item = SettingsEntity.SwitchPreference(
+                                title = source.title,
+                                summary = source.subtitle,
+                                isChecked = source.enabled,
+                                onCheck = { checked -> actions.onToggleSearchSource(source.key, checked) },
+                                screenPosition = pos,
+                            )
+                        )
+                    }
+                }
+            }
+        }
         else -> {
             GeneralListScreen(
                 trashCanEnabled = trashCanEnabled,
@@ -238,6 +307,7 @@ fun SettingsGeneralContent(
                 ),
                 autoOpenKeyboard = autoOpenKeyboard,
                 onAutoOpenKeyboardChange = { autoOpenKeyboard = it },
+                searchSources = state.searchSources,
                 supportsTrash = state.supportsTrash,
                 onDetailClick = { detailKey = it },
                 onOpenTrash = actions.onOpenTrash,
@@ -260,6 +330,7 @@ private fun GeneralListScreen(
     launchSummary: String,
     autoOpenKeyboard: Boolean,
     onAutoOpenKeyboardChange: (Boolean) -> Unit,
+    searchSources: List<SearchSourceOption>,
     supportsTrash: Boolean,
     onDetailClick: (String) -> Unit,
     onOpenTrash: () -> Unit,
@@ -285,6 +356,21 @@ private fun GeneralListScreen(
         isChecked = autoOpenKeyboard,
         onCheck = onAutoOpenKeyboardChange,
         onClick = { onDetailClick(DETAIL_OPEN_KEYBOARD) },
+        screenPosition = if (searchSources.isNotEmpty()) Position.Middle else Position.Bottom
+    )
+
+    val enabledSearchCount = searchSources.count { it.enabled }
+    val searchSourcesSummary = when {
+        searchSources.isEmpty() -> "On this device"
+        enabledSearchCount == searchSources.size -> "All sources (${searchSources.size})"
+        else -> "$enabledSearchCount of ${searchSources.size} enabled"
+    }
+    val searchSourcesPref = rememberPreference(
+        searchSourcesSummary,
+        title = "Search sources",
+        icon = Icons.Outlined.ManageSearch,
+        summary = searchSourcesSummary,
+        onClick = { onDetailClick(DETAIL_SEARCH_SOURCES) },
         screenPosition = Position.Bottom
     )
 
@@ -403,7 +489,7 @@ private fun GeneralListScreen(
     }.copy(title = stringResource(Res.string.reencode_quality_jxl_effort))
 
     val settingsList: SnapshotStateList<SettingsEntity> = remember(
-        launchScreenPref, autoOpenKeyboardPref, startupHeader,
+        launchScreenPref, autoOpenKeyboardPref, searchSourcesPref, searchSources, startupHeader,
         openTrashPref, trashCanEnabledPref, trashConfirmationEnabledPref,
         allowVibrationsPref, deleteScopePref, trashHeader, otherHeader,
         supportsTrash, saveQualityHeaderTitle, manualQualityPref, lossyQualityPref,
@@ -413,6 +499,9 @@ private fun GeneralListScreen(
             add(SettingsEntity.Header(title = startupHeader))
             add(launchScreenPref)
             add(autoOpenKeyboardPref)
+            if (searchSources.isNotEmpty()) {
+                add(searchSourcesPref)
+            }
             if (supportsTrash) {
                 add(SettingsEntity.Header(title = trashHeader))
                 add(openTrashPref)

@@ -53,6 +53,9 @@ class MegaCloudProvider(
     private val nodeNames = ConcurrentHashMap<Long, String>()
 
     @Volatile
+    private var rootHandleCache: Long = -1L
+
+    @Volatile
     private var engine: MegaEngine? = null
 
     @Volatile
@@ -65,7 +68,7 @@ class MegaCloudProvider(
             context = context,
             accountKey = "cfg_${configId.coerceAtLeast(0L)}",
             appKey = BuildConfig.MEGA_APP_KEY,
-            userAgent = "Galaxy/${BuildConfig.VERSION_NAME.ifBlank { "1.0.11" }}"
+            userAgent = "Galaxy/${BuildConfig.VERSION_NAME.ifBlank { "1.0.12" }}"
         )
         engine = created
         return created
@@ -151,7 +154,8 @@ class MegaCloudProvider(
     ): Result<CloudPageResult<CloudMediaItem>> = withContext(Dispatchers.IO) {
         runCatching {
             val eng = ensureSession()
-            val allNodes = collectNodes(eng, folderId)
+            val rootHandle = eng.getRootHandle().also { if (it != -1L) rootHandleCache = it }
+            val (allNodes, pathByHandle) = collectNodesWithPaths(eng, folderId, rootHandle)
             val mediaNodes = allNodes
                 .filter { it.isFile && CloudMediaFilter.isMediaFile(it.name, null) }
                 .sortedByDescending { maxOf(it.modificationTimeSec, it.creationTimeSec) }
@@ -164,13 +168,15 @@ class MegaCloudProvider(
                 nodeNames[node.handle] = node.name
                 val mime = CloudMediaFilter.inferMimeType(node.name, null) ?: "application/octet-stream"
                 val isVideo = CloudMediaFilter.isVideoFile(node.name, mime)
+                val fullPath = pathByHandle[node.handle] ?: "/${node.name}"
+                val isDirectRoot = node.parentHandle == rootHandle || rootHandle <= 0L && fullPath.count { it == '/' } <= 1
                 CloudMediaItem(
                     remoteId = node.handle.toString(),
                     providerType = providerType,
                     configId = configId,
                     name = node.name,
-                    path = "MEGA/${node.name}",
-                    parentId = node.parentHandle.toString(),
+                    path = fullPath,
+                    parentId = if (isDirectRoot) "" else node.parentHandle.toString(),
                     mimeType = mime,
                     isVideo = isVideo,
                     sizeBytes = node.sizeBytes,
@@ -192,26 +198,48 @@ class MegaCloudProvider(
     }
 
     private suspend fun collectNodes(eng: MegaEngine, folderId: String?): List<MegaNodeSummary> {
+        val rootHandle = eng.getRootHandle().also { if (it != -1L) rootHandleCache = it }
+        return collectNodesWithPaths(eng, folderId, rootHandle).first
+    }
+
+    private suspend fun collectNodesWithPaths(
+        eng: MegaEngine,
+        folderId: String?,
+        rootHandle: Long
+    ): Pair<List<MegaNodeSummary>, Map<Long, String>> {
         val targetHandle = folderId?.toLongOrNull()
-        if (targetHandle != null) {
-            return eng.listChildren(targetHandle)
-        }
-        // Root view traverses the in-memory decrypted MEGA node tree across all depths
+        val excludedSystem = eng.getExcludedSystemHandles()
         val result = mutableListOf<MegaNodeSummary>()
-        val queue = ArrayDeque<Long?>()
-        queue.add(null)
+        val pathByHandle = HashMap<Long, String>()
+
+        if (targetHandle != null) {
+            val children = eng.listChildren(targetHandle)
+            for (child in children) {
+                if (child.handle in excludedSystem) continue
+                result.add(child)
+                pathByHandle[child.handle] = "/${child.name}"
+            }
+            return result to pathByHandle
+        }
+
+        // Root view traverses the in-memory decrypted MEGA node tree across all depths
+        val queue = ArrayDeque<Pair<Long?, String>>()
+        queue.add(null to "")
         val visited = HashSet<Long>()
         while (queue.isNotEmpty()) {
-            val parent = queue.removeFirst()
-            val children = eng.listChildren(parent)
+            val (parentHandle, parentPath) = queue.removeFirst()
+            val children = eng.listChildren(parentHandle)
             for (child in children) {
+                if (child.handle in excludedSystem || child.handle == rootHandle) continue
+                val childPath = if (parentPath.isEmpty()) "/${child.name}" else "$parentPath/${child.name}"
                 result.add(child)
+                pathByHandle[child.handle] = childPath
                 if (child.isFolder && visited.add(child.handle)) {
-                    queue.add(child.handle)
+                    queue.add(child.handle to childPath)
                 }
             }
         }
-        return result
+        return result to pathByHandle
     }
 
     override fun getRemoteAlbums(): Flow<Resource<List<CloudAlbum>>> = flow {

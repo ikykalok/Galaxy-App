@@ -345,7 +345,13 @@ class GalleryApp : Application(), SingletonSketch.Factory, ComponentOwner {
         // (and with no cache), so secure builds fell back to a fresh, uncached OkHttpClient() per
         // request.
         run {
+            val dispatcher = okhttp3.Dispatcher().apply {
+                maxRequests = 64
+                maxRequestsPerHost = 12
+            }
             val builder = OkHttpClient.Builder()
+                .dispatcher(dispatcher)
+                .connectionPool(okhttp3.ConnectionPool(16, 5, TimeUnit.MINUTES))
                 .cache(Cache(File(cacheDir, "cloud_http_cache"), 256L * 1024 * 1024))
                 // Persistent offline cache: serves keyed image requests from disk (even online),
                 // fails fast when offline + uncached, and write-through-caches new responses.

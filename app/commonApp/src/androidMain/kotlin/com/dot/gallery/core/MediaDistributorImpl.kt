@@ -83,6 +83,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.filter
@@ -110,6 +111,7 @@ import com.dot.gallery.core.ui.components.settings
 import com.dot.gallery.core.util.or
 import com.dot.gallery.data.repository.MediaRepositoryImpl
 import com.dot.gallery.feature.editor.adjustments.filters.Negative
+import com.dot.gallery.cloud.core.CloudFolderVisibility
 import com.dot.gallery.cloud.core.matches
 import com.dot.gallery.core.startup.toAlbum
 import com.dot.gallery.core.presentation.util.add
@@ -631,20 +633,49 @@ class MediaDistributorImpl @Inject constructor(
     // distinctUntilChanged() (structural) instead of size-only: an in-place mutation that keeps
     // the count constant (e.g. a favorite/archive toggle, or an asset swapped for another) changes
     // content but not size, so a size-only guard would drop the update and leave the timeline stale.
+    private val excludedCloudFoldersFlow: StateFlow<Map<Long, Set<String>>> =
+        Settings.Cloud.excludedFolders(context)
+            .distinctUntilChanged()
+            .stateIn(appScope, sharingMethod, emptyMap())
+
     private val _cloudCachedMedia: StateFlow<List<UriMedia>> = combine(
         flow {
             val mapper = CloudMediaSnapshotMapper()
             emit(withContext(Dispatchers.IO) {
                 mapper.map(cloudRepository.getCachedMediaAsync())
             })
-            emitAll(cloudRepository.getCachedMedia().map { entities ->
+            emitAll(cloudRepository.getCachedMedia().conflate().map { entities ->
                 mapper.map(entities)
             })
         },
-        captureTimeIndexFlow
-    ) { media, index -> media.withCaptureTimeIndex(index) }
+        captureTimeIndexFlow,
+        excludedCloudFoldersFlow
+    ) { media, index, excludedByConfig ->
+        val filtered = if (excludedByConfig.isEmpty()) {
+            media
+        } else {
+            media.filter { item ->
+                val ref = CloudUri.parse(item.uri.toString()) ?: return@filter true
+                val hidden = excludedByConfig[ref.configId]
+                if (hidden.isNullOrEmpty()) true
+                else {
+                    val topKey = CloudFolderVisibility.topLevelKeyForPath(
+                        item.relativePath,
+                        ref.providerType.name
+                    )
+                    topKey !in hidden
+                }
+            }
+        }
+        filtered.withCaptureTimeIndex(index)
+    }
      .distinctUntilChanged()
      .stateIn(appScope, sharingMethod, emptyList())
+
+    private val visibleCloudMemberKeys: StateFlow<Set<CloudAlbumMemberId>> =
+        _cloudCachedMedia.map { items ->
+            items.mapNotNullTo(HashSet(items.size)) { cloudMemberKey(it.uri.toString()) }
+        }.distinctUntilChanged().stateIn(appScope, sharingMethod, emptySet())
 
     private val _cloudCachedFavorites: StateFlow<List<UriMedia>> = combine(
         flow {
@@ -973,6 +1004,8 @@ class MediaDistributorImpl @Inject constructor(
                 .onEach { StartupTracer.begin("albums.dep.sectionMembers(${it.size})").also { s -> StartupTracer.end(s) } },
             sectionsEnabled
                 .onEach { StartupTracer.begin("albums.dep.sectionsEnabled=$it").also { s -> StartupTracer.end(s) } },
+            excludedCloudFoldersFlow,
+            visibleCloudMemberKeys
         ) { values ->
             @Suppress("UNCHECKED_CAST")
             val result = values[0] as Resource<List<Album>>?
@@ -1010,6 +1043,10 @@ class MediaDistributorImpl @Inject constructor(
             @Suppress("UNCHECKED_CAST")
             val sectionMembers = values[15] as List<AlbumSectionMember>
             val areSectionsEnabled = values[16] as Boolean
+            @Suppress("UNCHECKED_CAST")
+            val excludedCloudByConfig = values[17] as Map<Long, Set<String>>
+            @Suppress("UNCHECKED_CAST")
+            val visibleMembers = values[18] as Set<CloudAlbumMemberId>
             val newOrder = settings.albumMediaOrder
             val thumbnailMap = thumbnails.associateBy { it.albumId }
             val localAlbums = newOrder.sortAlbums(result.data ?: emptyList()).map { album ->
@@ -1026,9 +1063,27 @@ class MediaDistributorImpl @Inject constructor(
             val mergedLocalAlbums = if (shouldMerge) {
                 AlbumMergeResolver.mergeByName(subfolderMergedData)
             } else subfolderMergedData
-            // Hidden cloud albums leave the grid (mergedData) but stay in
-            // albumsWithBlacklisted (data) so the ignored screen can still resolve them.
-            val allRemoteAlbums = cloudAlbums.map { it.toAlbum() } + unsortedCloudAlbums
+            // Hidden cloud albums & unchecked top-level cloud folders leave the grid cleanly.
+            val membersSnapshot = _cloudAlbumMembers.value
+            val filteredCloudAlbums = if (excludedCloudByConfig.isEmpty()) {
+                cloudAlbums
+            } else {
+                cloudAlbums.filter { ca ->
+                    val hidden = excludedCloudByConfig[ca.serverConfigId]
+                    if (hidden.isNullOrEmpty()) return@filter true
+                    val albumKey = CloudAlbumMemberId(ca.providerType, ca.serverConfigId, ca.remoteId)
+                    val members = membersSnapshot[albumKey]
+                    if (!members.isNullOrEmpty()) {
+                        members.any { it in visibleMembers }
+                    } else {
+                        CloudFolderVisibility.topLevelKeyForPath(
+                            ca.remoteId,
+                            ca.providerType.name
+                        ) !in hidden
+                    }
+                }
+            }
+            val allRemoteAlbums = filteredCloudAlbums.map { it.toAlbum() } + unsortedCloudAlbums
             val remoteAlbums = allRemoteAlbums.removeBlacklisted(blacklistedAlbums)
             val mergedData = mergedLocalAlbums + remoteAlbums
             val data = localAlbums + allRemoteAlbums
@@ -1210,13 +1265,24 @@ class MediaDistributorImpl @Inject constructor(
                         // own-library Room cache never holds, and picks up folder changes
                         // without waiting for the next full-library index. The cache
                         // fallback is only for providers with no live membership listing.
-                        val media = if (usesLiveCloudAlbumMembership(cloudAlbum.providerType)) {
+                        val rawMedia = if (usesLiveCloudAlbumMembership(cloudAlbum.providerType)) {
                             entities.excludingTrashedAlbumMembers().map { it.toUriMedia() }
                         } else {
                             val allMedia = entities.map { it.toUriMedia() }
                             val cachedIds = cachedNonTrashed.mapTo(HashSet()) { it.id }
                             if (cachedIds.isNotEmpty()) allMedia.filter { it.id in cachedIds } else allMedia
-                        }.withCaptureTimeIndex(captureTimeIndex)
+                        }
+                        val hiddenFolders = excludedCloudFoldersFlow.value[cloudAlbum.serverConfigId].orEmpty()
+                        val media = (if (hiddenFolders.isEmpty()) {
+                            rawMedia
+                        } else {
+                            rawMedia.filter { item ->
+                                CloudFolderVisibility.topLevelKeyForPath(
+                                    item.relativePath,
+                                    cloudAlbum.providerType.name
+                                ) !in hiddenFolders
+                            }
+                        }).withCaptureTimeIndex(captureTimeIndex)
                         val error = if (resource is Resource.Error) resource.message ?: "" else ""
                         val (defaultDateFormat, extendedDateFormat, weeklyDateFormat) = dateFormats
                         val sorter = albumSort.toMediaOrder()

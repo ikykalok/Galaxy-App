@@ -156,6 +156,12 @@ class GoogleDriveCloudProvider(
             var cursor = pageToken
             var pagesFetched = 0
 
+            // Prime folder ancestry map once so every item records its full top-level path
+            // ("Folder/Sub/file.jpg" or "file.jpg" for My Drive root).
+            if (resolvedRootFolderId == null || folderParentById.isEmpty()) {
+                runCatching { fetchAllFoldersMap() }
+            }
+
             do {
                 val urlBuilder = Uri.parse(DRIVE_FILES_URL).buildUpon()
                     .appendQueryParameter("q", query)
@@ -218,8 +224,7 @@ class GoogleDriveCloudProvider(
 
                         val createdMs = parseIsoTime(obj.optString("createdTime", ""))
                         val modifiedMs = parseIsoTime(obj.optString("modifiedTime", ""))
-                        val folderName = firstParent?.let { folderNamesById[it] }
-                        val displayPath = if (!folderName.isNullOrBlank()) "$folderName/$name" else name
+                        val displayPath = buildDriveDisplayPath(firstParent, name)
 
                         items.add(
                             CloudMediaItem(
@@ -256,6 +261,25 @@ class GoogleDriveCloudProvider(
 
     @Volatile
     private var resolvedRootFolderId: String? = null
+
+    private fun buildDriveDisplayPath(firstParentId: String?, fileName: String): String {
+        val rootId = resolvedRootFolderId
+        if (firstParentId.isNullOrBlank() || firstParentId == rootId || firstParentId == ROOT_FOLDER_ID) {
+            return fileName
+        }
+        val segments = ArrayList<String>(4)
+        var cursor: String? = firstParentId
+        val visited = HashSet<String>()
+        while (!cursor.isNullOrBlank() && cursor != rootId && cursor != ROOT_FOLDER_ID && visited.add(cursor)) {
+            val folderName = folderNamesById[cursor]?.takeIf { it.isNotBlank() } ?: break
+            segments.add(folderName)
+            cursor = folderParentById[cursor]
+        }
+        if (segments.isEmpty()) return fileName
+        segments.reverse()
+        segments.add(fileName)
+        return segments.joinToString("/")
+    }
 
     private suspend fun getActualRootFolderId(): String? {
         resolvedRootFolderId?.let { return it }
@@ -364,6 +388,12 @@ class GoogleDriveCloudProvider(
             // (including My Drive root, nested folders & Shared Drives) without issuing N+1 queries.
             var cursor: String? = null
             var pages = 0
+            // Prime folder ancestry map once so every item records its full top-level path
+            // ("Folder/Sub/file.jpg" or "file.jpg" for My Drive root).
+            if (resolvedRootFolderId == null || folderParentById.isEmpty()) {
+                runCatching { fetchAllFoldersMap() }
+            }
+
             do {
                 val page = listMedia(folderId = null, pageToken = cursor, pageSize = 200).getOrThrow()
                 for (item in page.items) {

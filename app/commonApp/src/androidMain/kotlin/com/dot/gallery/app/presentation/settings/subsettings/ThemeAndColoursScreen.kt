@@ -1,18 +1,20 @@
 package com.dot.gallery.app.presentation.settings.subsettings
 
+import android.graphics.Color as AndroidColor
 import android.os.Build
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -21,17 +23,16 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.InvertColors
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.rounded.BrightnessAuto
 import androidx.compose.material.icons.rounded.Contrast
@@ -40,30 +41,30 @@ import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Tonality
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -73,13 +74,17 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
+import com.dot.gallery.core.activeDataStore
 import com.dot.gallery.core.ui.settings.rememberPreference
 import com.dot.gallery.domain.settings.SettingsKeys
-import com.dot.gallery.feature.settings.ui.ColorPaletteOption
-import com.dot.gallery.feature.settings.ui.presetPalettes
 import com.dot.gallery.ui.theme.AppThemeMode
 import com.dot.gallery.ui.theme.DotGothicFontFamily
 import com.dot.gallery.ui.theme.LocalInkTransitionController
@@ -88,13 +93,10 @@ import com.dot.gallery.ui.theme.NothingDarkTokens
 import com.dot.gallery.ui.theme.NothingLightTokens
 import com.dot.gallery.ui.theme.NothingRed
 import com.dot.gallery.ui.theme.SpecialEliteFontFamily
-import com.dot.gallery.ui.theme.THEME_SEED_NEUTRAL
 import com.dot.gallery.ui.theme.THEME_SEED_SYSTEM
-import com.dot.gallery.ui.theme.colorSchemeFromSeed
-import com.dot.gallery.ui.theme.isDarkTheme
 import com.dot.gallery.ui.theme.isNothingTheme
-import com.dot.gallery.ui.theme.neutralColorScheme
 import com.dot.gallery.ui.theme.nothing
+import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -103,16 +105,13 @@ fun ThemeAndColoursScreen(
     navigateUp: () -> Unit,
 ) {
     var themeModeValue by rememberPreference(SettingsKeys.themeMode)
-    var forceTheme by rememberPreference(SettingsKeys.forceTheme)
-    var darkMode by rememberPreference(SettingsKeys.darkMode)
-    var amoledMode by rememberPreference(SettingsKeys.amoledMode)
     var dynamicColor by rememberPreference(SettingsKeys.dynamicColor)
     var themeColorSeed by rememberPreference(SettingsKeys.themeColorSeed)
     var inkTransitionEnabled by rememberPreference(SettingsKeys.inkTransitionEnabled)
     var inkDurationMs by rememberPreference(SettingsKeys.inkTransitionDurationMs)
 
     val context = LocalContext.current
-    val isDark = isDarkTheme()
+    val scope = rememberCoroutineScope()
     val currentMode = AppThemeMode.fromValue(themeModeValue)
     val isNothing = MaterialTheme.isNothingTheme
     val tokens = MaterialTheme.nothing
@@ -122,66 +121,24 @@ fun ThemeAndColoursScreen(
         currentMode == AppThemeMode.MONOCHROME ||
         currentMode == AppThemeMode.MONOCHROME_OLED
 
-    val wallpaperPalettes = remember(isDark) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            val scheme = if (isDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-            listOf(scheme.primary, scheme.secondary, scheme.tertiary).mapIndexed { idx, color ->
-                val argb = color.toArgb()
-                ColorPaletteOption(
-                    name = when (idx) {
-                        0 -> "Wallpaper Primary"
-                        1 -> "Wallpaper Secondary"
-                        else -> "Wallpaper Tertiary"
-                    },
-                    seedArgb = argb,
-                    hexKey = String.format("%08X", argb),
-                )
-            }.distinctBy { it.hexKey }
-        } else {
-            emptyList()
-        }
-    }
-
+    // Atomic single-transaction theme commit so the entire app recomposes once instead of 4x!
     fun applyMode(mode: AppThemeMode) {
-        themeModeValue = mode.value
-        when (mode) {
-            AppThemeMode.NOTHING -> {
-                forceTheme = true
-                darkMode = true
-                amoledMode = true
-            }
-            AppThemeMode.NOTHING_LIGHT, AppThemeMode.NOTYPE -> {
-                forceTheme = true
-                darkMode = false
-                amoledMode = false
-            }
-            AppThemeMode.FOLLOW_SYSTEM -> {
-                forceTheme = false
-                amoledMode = false
-            }
-            AppThemeMode.LIGHT -> {
-                forceTheme = true
-                darkMode = false
-                amoledMode = false
-            }
-            AppThemeMode.DARK -> {
-                forceTheme = true
-                darkMode = true
-                amoledMode = false
-            }
-            AppThemeMode.AMOLED -> {
-                forceTheme = true
-                darkMode = true
-                amoledMode = true
-            }
-            AppThemeMode.MONOCHROME -> {
-                forceTheme = false
-                amoledMode = false
-            }
-            AppThemeMode.MONOCHROME_OLED -> {
-                forceTheme = true
-                darkMode = true
-                amoledMode = true
+        val (force, dark, amoled) = when (mode) {
+            AppThemeMode.NOTHING -> Triple(true, true, true)
+            AppThemeMode.NOTHING_LIGHT, AppThemeMode.NOTYPE -> Triple(true, false, false)
+            AppThemeMode.FOLLOW_SYSTEM -> Triple(false, false, false)
+            AppThemeMode.LIGHT -> Triple(true, false, false)
+            AppThemeMode.DARK -> Triple(true, true, false)
+            AppThemeMode.AMOLED -> Triple(true, true, true)
+            AppThemeMode.MONOCHROME -> Triple(false, false, false)
+            AppThemeMode.MONOCHROME_OLED -> Triple(true, true, true)
+        }
+        scope.launch {
+            context.activeDataStore.edit { prefs ->
+                prefs[stringPreferencesKey(SettingsKeys.themeMode.name)] = mode.value
+                prefs[booleanPreferencesKey(SettingsKeys.forceTheme.name)] = force
+                prefs[booleanPreferencesKey(SettingsKeys.darkMode.name)] = dark
+                prefs[booleanPreferencesKey(SettingsKeys.amoledMode.name)] = amoled
             }
         }
     }
@@ -361,18 +318,47 @@ fun ThemeAndColoursScreen(
                 ) {
                     val toggleDynamic: (Boolean) -> Unit = { enabled ->
                         if (!isDynamicLocked) {
-                            dynamicColor = enabled
-                            if (enabled) {
-                                themeColorSeed = THEME_SEED_SYSTEM
+                            scope.launch {
+                                context.activeDataStore.edit { prefs ->
+                                    prefs[booleanPreferencesKey(SettingsKeys.dynamicColor.name)] = enabled
+                                    if (enabled) {
+                                        prefs[stringPreferencesKey(SettingsKeys.themeColorSeed.name)] = THEME_SEED_SYSTEM
+                                    }
+                                }
                             }
                         }
                     }
-                    Column(modifier = Modifier.fillMaxWidth()) {
+                    val initialHue = remember(themeColorSeed) {
+                        val argb = themeColorSeed.toLongOrNull(16)?.toInt()
+                        if (argb != null) {
+                            val hsv = FloatArray(3)
+                            AndroidColor.colorToHSV(argb, hsv)
+                            hsv[0].coerceIn(0f, 360f)
+                        } else {
+                            135f
+                        }
+                    }
+                    var localHue by remember(initialHue) { mutableFloatStateOf(initialHue) }
+                    val commitHue: (Float) -> Unit = { hueVal ->
+                        val colorInt = AndroidColor.HSVToColor(floatArrayOf(hueVal.coerceIn(0f, 360f), 0.90f, 0.92f))
+                        val hex = String.format("%08X", colorInt)
+                        scope.launch {
+                            context.activeDataStore.edit { prefs ->
+                                prefs[booleanPreferencesKey(SettingsKeys.dynamicColor.name)] = false
+                                prefs[stringPreferencesKey(SettingsKeys.themeColorSeed.name)] = hex
+                            }
+                        }
+                    }
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp, vertical = 18.dp),
+                        verticalArrangement = Arrangement.spacedBy(16.dp),
+                    ) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable(enabled = !isDynamicLocked) { toggleDynamic(!dynamicColor) }
-                                .padding(horizontal = 20.dp, vertical = 18.dp),
+                                .clickable(enabled = !isDynamicLocked) { toggleDynamic(!dynamicColor) },
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
@@ -402,24 +388,20 @@ fun ThemeAndColoursScreen(
                                         fontWeight = FontWeight.Medium,
                                         color = MaterialTheme.colorScheme.onSurface,
                                     )
-                                    Text(
-                                        text = if (isDynamicLocked) {
-                                            "Locked for ${
+                                    if (isDynamicLocked) {
+                                        Text(
+                                            text = "Locked for ${
                                                 when (currentMode) {
                                                     AppThemeMode.NOTYPE -> "NoType"
                                                     AppThemeMode.NOTHING -> "NOTHING"
                                                     AppThemeMode.NOTHING_LIGHT -> "NOTHING LIGHT"
                                                     else -> "Monochrome"
                                                 }
-                                            }"
-                                        } else if (dynamicColor) {
-                                            "Extract colors from your wallpaper"
-                                        } else {
-                                            "Choose a curated accent palette below"
-                                        },
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
+                                            }",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
                                 }
                             }
                             Switch(
@@ -430,55 +412,26 @@ fun ThemeAndColoursScreen(
                         }
 
                         if (!isDynamicLocked) {
-                            HorizontalDivider(
-                                modifier = Modifier.padding(horizontal = 20.dp),
-                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f),
+                            val livePreviewColor = Color.hsv(localHue.coerceIn(0f, 360f), 0.90f, 0.92f)
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(58.dp)
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(livePreviewColor)
                             )
-                            LazyRow(
-                                contentPadding = PaddingValues(horizontal = 18.dp, vertical = 14.dp),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                item(key = "seed_default") {
-                                    PaletteDefaultCircle(
-                                        isSelected = themeColorSeed == THEME_SEED_SYSTEM,
-                                        onClick = { themeColorSeed = THEME_SEED_SYSTEM },
-                                    )
-                                }
-                                if (dynamicColor) {
-                                    items(wallpaperPalettes, key = { it.hexKey }) { palette ->
-                                        val scheme = remember(palette.seedArgb, isDark, amoledMode) {
-                                            colorSchemeFromSeed(palette.seedArgb, isDark, amoledMode)
-                                        }
-                                        PaletteSwatchCircle(
-                                            scheme = scheme,
-                                            isSelected = themeColorSeed == palette.hexKey,
-                                            onClick = { themeColorSeed = palette.hexKey },
-                                        )
-                                    }
-                                }
-                                item(key = "seed_neutral") {
-                                    val neutralScheme = remember(isDark, amoledMode) {
-                                        neutralColorScheme(isDark, amoledMode)
-                                    }
-                                    PaletteSwatchCircle(
-                                        scheme = neutralScheme,
-                                        isSelected = themeColorSeed == THEME_SEED_NEUTRAL,
-                                        onClick = { themeColorSeed = THEME_SEED_NEUTRAL },
-                                    )
-                                }
-                                if (!dynamicColor) {
-                                    items(presetPalettes, key = { it.hexKey }) { palette ->
-                                        val scheme = remember(palette.seedArgb, isDark, amoledMode) {
-                                            colorSchemeFromSeed(palette.seedArgb, isDark, amoledMode)
-                                        }
-                                        PaletteSwatchCircle(
-                                            scheme = scheme,
-                                            isSelected = themeColorSeed == palette.hexKey,
-                                            onClick = { themeColorSeed = palette.hexKey },
-                                        )
-                                    }
-                                }
+
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(
+                                    text = "Hue",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                EcoHueSlider(
+                                    hue = localHue,
+                                    onHueChange = { localHue = it },
+                                    onHueFinished = { commitHue(localHue) },
+                                )
                             }
                         }
                     }
@@ -513,7 +466,7 @@ fun ThemeAndColoursScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 20.dp, vertical = 18.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
                         Row(
                             modifier = Modifier
@@ -522,18 +475,38 @@ fun ThemeAndColoursScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
-                            Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-                                Text(
-                                    text = "Ink Transition",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                )
-                                Text(
-                                    text = "Spread new themes like ink from your tap",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
+                            Row(
+                                modifier = Modifier.weight(1f).padding(end = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(40.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(MaterialTheme.colorScheme.primaryContainer),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.InvertColors,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        modifier = Modifier.size(22.dp),
+                                    )
+                                }
+                                Column {
+                                    Text(
+                                        text = "Ink Wipe Transition",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                    Text(
+                                        text = "Organic fluid ink reveal when switching themes",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
                             }
                             SquashSwitch(
                                 checked = inkTransitionEnabled,
@@ -542,36 +515,45 @@ fun ThemeAndColoursScreen(
                         }
 
                         AnimatedVisibility(visible = inkTransitionEnabled) {
-                            val clampedSec = (inkDurationMs.coerceIn(100, 5000) / 100f).roundToInt() / 10f
-                            Column(modifier = Modifier.fillMaxWidth()) {
-                                Spacer(modifier = Modifier.height(4.dp))
+                            var localSpeedSec by remember(inkDurationMs) {
+                                mutableFloatStateOf(((inkDurationMs.coerceIn(100, 5000) / 100f).roundToInt()) / 10f)
+                            }
+                            Column(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     Text(
-                                        text = "Ink Speed",
+                                        text = "Transition Speed",
                                         style = MaterialTheme.typography.titleSmall,
                                         fontWeight = FontWeight.Medium,
                                         color = MaterialTheme.colorScheme.onSurface,
                                     )
-                                    Text(
-                                        text = String.format("%.1fs", clampedSec),
-                                        style = MaterialTheme.typography.labelLarge,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.primary,
-                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(50))
+                                            .background(MaterialTheme.colorScheme.primaryContainer)
+                                            .padding(horizontal = 10.dp, vertical = 4.dp),
+                                    ) {
+                                        Text(
+                                            text = String.format("%.1fs", localSpeedSec),
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        )
+                                    }
                                 }
-                                Slider(
-                                    value = clampedSec,
-                                    onValueChange = { v ->
-                                        val snapped = ((v * 10f).roundToInt().coerceIn(1, 50)) * 100
+                                EcoDottedSpeedSlider(
+                                    speedSec = localSpeedSec,
+                                    onSpeedChange = { localSpeedSec = it },
+                                    onSpeedFinished = {
+                                        val snapped = ((localSpeedSec * 10f).roundToInt().coerceIn(1, 50)) * 100
                                         inkDurationMs = snapped
                                     },
-                                    valueRange = 0.1f..5.0f,
-                                    steps = 48,
-                                    modifier = Modifier.fillMaxWidth(),
                                 )
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
@@ -579,6 +561,11 @@ fun ThemeAndColoursScreen(
                                 ) {
                                     Text(
                                         text = "0.1s",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                    Text(
+                                        text = "1.5s",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
@@ -598,81 +585,140 @@ fun ThemeAndColoursScreen(
 }
 
 @Composable
-private fun PaletteDefaultCircle(
-    isSelected: Boolean,
-    onClick: () -> Unit,
+private fun EcoHueSlider(
+    hue: Float,
+    onHueChange: (Float) -> Unit,
+    onHueFinished: () -> Unit,
 ) {
-    val ringWidth by animateDpAsState(if (isSelected) 3.dp else 0.dp, label = "defRingW")
-    val ringColor by animateColorAsState(
-        if (isSelected) MaterialTheme.colorScheme.primary else Color.Transparent,
-        label = "defRingC",
-    )
-    Box(
+    val rainbow = remember {
+        listOf(
+            Color(0xFFFF0000),
+            Color(0xFFFFFF00),
+            Color(0xFF00FF00),
+            Color(0xFF00FFFF),
+            Color(0xFF0000FF),
+            Color(0xFFFF00FF),
+            Color(0xFFFF0000),
+        )
+    }
+    BoxWithConstraints(
         modifier = Modifier
-            .size(52.dp)
-            .clip(CircleShape)
-            .border(ringWidth, ringColor, CircleShape)
-            .padding(4.dp)
-            .clip(CircleShape)
-            .background(MaterialTheme.colorScheme.primaryContainer)
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
+            .fillMaxWidth()
+            .height(30.dp)
+            .clip(RoundedCornerShape(15.dp))
+            .background(Brush.horizontalGradient(rainbow))
+            .pointerInput(Unit) {
+                detectTapGestures { offset ->
+                    val fraction = (offset.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
+                    onHueChange(fraction * 360f)
+                    onHueFinished()
+                }
+            }
+            .pointerInput(Unit) {
+                detectHorizontalDragGestures(
+                    onDragEnd = { onHueFinished() },
+                    onDragCancel = { onHueFinished() },
+                ) { change, _ ->
+                    change.consume()
+                    val fraction = (change.position.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
+                    onHueChange(fraction * 360f)
+                }
+            },
+        contentAlignment = Alignment.CenterStart,
     ) {
-        Icon(
-            imageVector = if (isSelected) Icons.Outlined.Check else Icons.Outlined.Palette,
-            contentDescription = "Default",
-            tint = MaterialTheme.colorScheme.onPrimaryContainer,
-            modifier = Modifier.size(22.dp),
+        val density = LocalDensity.current
+        val maxWidthPx = with(density) { maxWidth.toPx() }
+        val thumbWidthPx = with(density) { 4.dp.toPx() }
+        val fraction = (hue / 360f).coerceIn(0f, 1f)
+        val thumbX = ((maxWidthPx - thumbWidthPx) * fraction).roundToInt()
+        Box(
+            modifier = Modifier
+                .offset { IntOffset(thumbX, 0) }
+                .width(4.dp)
+                .fillMaxHeight()
+                .clip(RoundedCornerShape(2.dp))
+                .background(Color.White),
         )
     }
 }
 
 @Composable
-private fun PaletteSwatchCircle(
-    scheme: ColorScheme,
-    isSelected: Boolean,
-    onClick: () -> Unit,
+private fun EcoDottedSpeedSlider(
+    speedSec: Float,
+    onSpeedChange: (Float) -> Unit,
+    onSpeedFinished: () -> Unit,
 ) {
-    val ringWidth by animateDpAsState(if (isSelected) 3.dp else 0.dp, label = "swatchRingW")
-    val ringColor by animateColorAsState(
-        if (isSelected) MaterialTheme.colorScheme.primary else Color.Transparent,
-        label = "swatchRingC",
-    )
-    val inset by animateDpAsState(if (isSelected) 6.dp else 3.dp, label = "swatchInset")
-    Box(
+    val activeColor = MaterialTheme.colorScheme.primary
+    val inactiveTrackColor = MaterialTheme.colorScheme.surfaceContainerHighest
+    val dotColor = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f)
+    val inactiveDotColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
+
+    BoxWithConstraints(
         modifier = Modifier
-            .size(52.dp)
-            .clip(CircleShape)
-            .border(ringWidth, ringColor, CircleShape)
-            .clickable(onClick = onClick)
-            .padding(inset),
+            .fillMaxWidth()
+            .height(34.dp)
+            .pointerInput(Unit) {
+                detectTapGestures { offset ->
+                    val fraction = (offset.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
+                    val sec = 0.1f + fraction * 4.9f
+                    onSpeedChange(((sec * 10f).roundToInt().coerceIn(1, 50)) / 10f)
+                    onSpeedFinished()
+                }
+            }
+            .pointerInput(Unit) {
+                detectHorizontalDragGestures(
+                    onDragEnd = { onSpeedFinished() },
+                    onDragCancel = { onSpeedFinished() },
+                ) { change, _ ->
+                    change.consume()
+                    val fraction = (change.position.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
+                    val sec = 0.1f + fraction * 4.9f
+                    onSpeedChange(((sec * 10f).roundToInt().coerceIn(1, 50)) / 10f)
+                }
+            },
+        contentAlignment = Alignment.CenterStart,
     ) {
-        Column(modifier = Modifier.fillMaxSize().clip(CircleShape)) {
-            Row(modifier = Modifier.weight(1f)) {
-                Box(Modifier.weight(1f).fillMaxHeight().background(scheme.primary))
-                Box(Modifier.weight(1f).fillMaxHeight().background(scheme.secondary))
-            }
-            Row(modifier = Modifier.weight(1f)) {
-                Box(Modifier.weight(1f).fillMaxHeight().background(scheme.tertiary))
-                Box(Modifier.weight(1f).fillMaxHeight().background(scheme.primaryContainer))
-            }
-        }
-        if (isSelected) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.Center)
-                    .size(20.dp)
-                    .clip(CircleShape)
-                    .background(scheme.primary),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.Check,
-                    contentDescription = null,
-                    tint = scheme.onPrimary,
-                    modifier = Modifier.size(14.dp),
+        val fraction = ((speedSec - 0.1f) / 4.9f).coerceIn(0f, 1f)
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val trackHeight = 20.dp.toPx()
+            val trackTop = (size.height - trackHeight) * 0.5f
+            val corner = CornerRadius(trackHeight * 0.5f, trackHeight * 0.5f)
+            val activeWidth = (size.width * fraction).coerceAtLeast(trackHeight * 0.5f)
+
+            drawRoundRect(
+                color = inactiveTrackColor,
+                topLeft = Offset(0f, trackTop),
+                size = Size(size.width, trackHeight),
+                cornerRadius = corner,
+            )
+            drawRoundRect(
+                color = activeColor,
+                topLeft = Offset(0f, trackTop),
+                size = Size(activeWidth.coerceAtMost(size.width), trackHeight),
+                cornerRadius = corner,
+            )
+
+            val dotCount = 34
+            val cy = size.height * 0.5f
+            val r = 2.dp.toPx()
+            for (i in 1 until dotCount) {
+                val x = (size.width / dotCount) * i
+                drawCircle(
+                    color = if (x <= activeWidth) dotColor else inactiveDotColor,
+                    radius = r,
+                    center = Offset(x, cy),
                 )
             }
+
+            val thumbWidth = 4.dp.toPx()
+            val thumbHeight = size.height
+            val thumbX = ((size.width - thumbWidth) * fraction).coerceIn(0f, size.width - thumbWidth)
+            drawRoundRect(
+                color = activeColor,
+                topLeft = Offset(thumbX, 0f),
+                size = Size(thumbWidth, thumbHeight),
+                cornerRadius = CornerRadius(thumbWidth * 0.5f, thumbWidth * 0.5f),
+            )
         }
     }
 }

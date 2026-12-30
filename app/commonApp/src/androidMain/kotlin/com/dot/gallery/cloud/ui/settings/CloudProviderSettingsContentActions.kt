@@ -23,4 +23,7 @@ data class CloudProviderSettingsContentActions(
     val removeDownloadedCopies: () -> Unit = {},
     val deleteServer: () -> Unit = {},
     val setLibraryScope: (CloudLibraryScope) -> Unit = {},
+    val refreshFolders: () -> Unit = {},
+    val setFolderVisible: (folderKey: String, visible: Boolean) -> Unit = { _, _ -> },
+    val setAllFoldersVisible: (visible: Boolean) -> Unit = {},
 )

@@ -10,4 +10,5 @@ data class SettingsGeneralActions(
     /** Wired to `SettingsSearchRegistry::register` in the app. */
     val searchSink: ((String, List<String>) -> Unit)? = null,
     val searchRoute: String? = null,
+    val onToggleSearchSource: (sourceKey: String, enabled: Boolean) -> Unit = { _, _ -> },
 )

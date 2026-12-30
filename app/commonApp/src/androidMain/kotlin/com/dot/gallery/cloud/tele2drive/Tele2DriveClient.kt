@@ -18,6 +18,7 @@ import org.drinkless.tdlib.Client
 import org.drinkless.tdlib.TdApi
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
 
 sealed interface Tele2DriveAuthStage {
     data object Uninitialized : Tele2DriveAuthStage
@@ -68,6 +69,12 @@ class Tele2DriveClient(
     @Volatile
     private var closed = false
 
+    @Volatile
+    private var rawAuthState: TdApi.AuthorizationState? = null
+
+    private val authStateLock = Any()
+    private val paramsSentForCurrentClient = AtomicBoolean(false)
+
     private val tdlibDir: File by lazy {
         File(context.filesDir, "tele2drive_tdlib/${storageDirKey.ifBlank { "default" }}").apply { mkdirs() }
     }
@@ -76,6 +83,8 @@ class Tele2DriveClient(
     fun start() {
         if (client != null && !closed) return
         closed = false
+        rawAuthState = null
+        paramsSentForCurrentClient.set(false)
         runCatching {
             Client.execute(TdApi.SetLogVerbosityLevel(1))
         }
@@ -85,10 +94,14 @@ class Tele2DriveClient(
             { /* default exception */ }
         )
         client = created
-        runCatching {
-            created.send(TdApi.GetAuthorizationState()) { obj ->
-                if (obj is TdApi.AuthorizationState) {
-                    applyAuthorizationState(obj)
+        // TDLib automatically emits UpdateAuthorizationState right after Client.create().
+        // Only query GetAuthorizationState if no initial state has arrived synchronously.
+        if (rawAuthState == null) {
+            runCatching {
+                created.send(TdApi.GetAuthorizationState()) { obj ->
+                    if (obj is TdApi.AuthorizationState) {
+                        applyAuthorizationState(obj)
+                    }
                 }
             }
         }
@@ -120,38 +133,44 @@ class Tele2DriveClient(
     }
 
     private fun applyAuthorizationState(state: TdApi.AuthorizationState) {
-        when (state) {
-            is TdApi.AuthorizationStateWaitTdlibParameters -> {
-                _authStage.value = Tele2DriveAuthStage.WaitParameters
-                sendTdlibParameters()
-            }
-            is TdApi.AuthorizationStateWaitPhoneNumber -> {
-                _authStage.value = Tele2DriveAuthStage.WaitPhoneOrQr
-            }
-            is TdApi.AuthorizationStateWaitOtherDeviceConfirmation -> {
-                _authStage.value = Tele2DriveAuthStage.WaitQrConfirmation(state.link)
-            }
-            is TdApi.AuthorizationStateWaitCode -> {
-                _authStage.value = Tele2DriveAuthStage.WaitOtpCode
-            }
-            is TdApi.AuthorizationStateWaitPassword -> {
-                _authStage.value = Tele2DriveAuthStage.WaitPassword(state.passwordHint.orEmpty())
-            }
-            is TdApi.AuthorizationStateReady -> {
-                _authStage.value = Tele2DriveAuthStage.Ready
-            }
-            is TdApi.AuthorizationStateLoggingOut -> {
-                _authStage.value = Tele2DriveAuthStage.LoggingOut
-            }
-            is TdApi.AuthorizationStateClosing,
-            is TdApi.AuthorizationStateClosed -> {
-                _authStage.value = Tele2DriveAuthStage.Closed
+        synchronized(authStateLock) {
+            rawAuthState = state
+            when (state) {
+                is TdApi.AuthorizationStateWaitTdlibParameters -> {
+                    _authStage.value = Tele2DriveAuthStage.WaitParameters
+                    sendTdlibParametersLocked()
+                }
+                is TdApi.AuthorizationStateWaitPhoneNumber -> {
+                    _authStage.value = Tele2DriveAuthStage.WaitPhoneOrQr
+                }
+                is TdApi.AuthorizationStateWaitOtherDeviceConfirmation -> {
+                    _authStage.value = Tele2DriveAuthStage.WaitQrConfirmation(state.link)
+                }
+                is TdApi.AuthorizationStateWaitCode -> {
+                    _authStage.value = Tele2DriveAuthStage.WaitOtpCode
+                }
+                is TdApi.AuthorizationStateWaitPassword -> {
+                    _authStage.value = Tele2DriveAuthStage.WaitPassword(state.passwordHint.orEmpty())
+                }
+                is TdApi.AuthorizationStateReady -> {
+                    _authStage.value = Tele2DriveAuthStage.Ready
+                }
+                is TdApi.AuthorizationStateLoggingOut -> {
+                    _authStage.value = Tele2DriveAuthStage.LoggingOut
+                }
+                is TdApi.AuthorizationStateClosing,
+                is TdApi.AuthorizationStateClosed -> {
+                    paramsSentForCurrentClient.set(false)
+                    _authStage.value = Tele2DriveAuthStage.Closed
+                }
             }
         }
     }
 
-    private fun sendTdlibParameters() {
+    private fun sendTdlibParametersLocked() {
         val c = client ?: return
+        if (rawAuthState !is TdApi.AuthorizationStateWaitTdlibParameters) return
+        if (!paramsSentForCurrentClient.compareAndSet(false, true)) return
         val dbDir = File(tdlibDir, "db").apply { mkdirs() }.absolutePath
         val filesDir = File(tdlibDir, "files").apply { mkdirs() }.absolutePath
         val params = TdApi.SetTdlibParameters(
@@ -168,11 +187,24 @@ class Tele2DriveClient(
             "en",
             Build.MODEL ?: "Android",
             "Android ${Build.VERSION.RELEASE ?: "14"}",
-            BuildConfig.VERSION_NAME.ifBlank { "1.0.11" }
+            BuildConfig.VERSION_NAME.ifBlank { "1.0.12" }
         )
         c.send(params) { res ->
             if (res is TdApi.Error) {
-                _authStage.value = Tele2DriveAuthStage.Error("Telegram rejected API credentials (${res.code}): ${res.message}")
+                val msg = res.message.orEmpty()
+                if (res.code == 400 && msg.contains("Unexpected setTdlibParameters", ignoreCase = true)) {
+                    // Benign race: TDLib had already advanced past WaitTdlibParameters; resync cleanly.
+                    runCatching {
+                        c.send(TdApi.GetAuthorizationState()) { obj ->
+                            if (obj is TdApi.AuthorizationState) {
+                                applyAuthorizationState(obj)
+                            }
+                        }
+                    }
+                } else {
+                    paramsSentForCurrentClient.set(false)
+                    _authStage.value = Tele2DriveAuthStage.Error("Telegram rejected API credentials (${res.code}): $msg")
+                }
             }
         }
     }
@@ -208,7 +240,13 @@ class Tele2DriveClient(
     suspend fun requestQrCode(): Result<String> = withContext(Dispatchers.IO) {
         runCatching {
             start()
-            awaitAuthReadyOrInput()
+            val readyOrInput = awaitAuthReadyOrInput()
+            when (readyOrInput) {
+                is Tele2DriveAuthStage.Error -> throw IllegalStateException(readyOrInput.message)
+                is Tele2DriveAuthStage.Ready -> return@runCatching ""
+                is Tele2DriveAuthStage.WaitPassword -> return@runCatching ""
+                else -> Unit
+            }
             sendVoid(TdApi.RequestQrCodeAuthentication(longArrayOf()))
             val stage = withTimeout(20_000L) {
                 _authStage.first {

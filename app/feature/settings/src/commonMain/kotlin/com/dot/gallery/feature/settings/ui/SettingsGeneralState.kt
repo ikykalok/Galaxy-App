@@ -9,6 +9,13 @@ import androidx.compose.foundation.lazy.LazyListState
 import com.dot.gallery.domain.settings.LAUNCH_ROUTE_LIBRARY
 import com.dot.gallery.domain.settings.LAUNCH_ROUTE_TIMELINE
 
+data class SearchSourceOption(
+    val key: String,
+    val title: String,
+    val subtitle: String,
+    val enabled: Boolean = true,
+)
+
 data class SettingsGeneralState(
     /** `SdkCompat.supportsTrash` on Android; hides the trash section when false. */
     val supportsTrash: Boolean = true,
@@ -19,4 +26,5 @@ data class SettingsGeneralState(
      */
     val timelineRoute: String = LAUNCH_ROUTE_TIMELINE,
     val libraryRoute: String = LAUNCH_ROUTE_LIBRARY,
+    val searchSources: List<SearchSourceOption> = emptyList(),
 )

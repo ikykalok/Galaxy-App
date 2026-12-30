@@ -89,9 +89,30 @@ abstract class BaseUnifiedRemoteProvider(
         }
     }
 
-    override suspend fun getStorageInfo(): Result<CloudStorageInfo> =
+        override suspend fun getStorageInfo(): Result<CloudStorageInfo> =
         getAccountInfo().map { info ->
-            CloudStorageInfo(usedBytes = info.usedBytes, totalBytes = info.totalBytes)
+            val unlimited = info.totalBytes < 0L
+            val pct = if (info.totalBytes > 0L) {
+                (info.usedBytes.toDouble() / info.totalBytes.toDouble() * 100.0).coerceIn(0.0, 100.0)
+            } else 0.0
+            CloudStorageInfo(
+                usedBytes = info.usedBytes.coerceAtLeast(0L),
+                totalBytes = info.totalBytes,
+                usedPercentage = pct,
+                usedFormatted = android.text.format.Formatter.formatShortFileSize(
+                    appContext,
+                    info.usedBytes.coerceAtLeast(0L)
+                ),
+                totalFormatted = when {
+                    unlimited -> "Unlimited"
+                    info.totalBytes > 0L -> android.text.format.Formatter.formatShortFileSize(
+                        appContext,
+                        info.totalBytes
+                    )
+                    providerType == com.dot.gallery.cloud.core.ProviderType.GOOGLE_PHOTOS -> "Selected photos"
+                    else -> "Unknown"
+                }
+            )
         }
 
     override fun getRemoteAssets(page: Int, pageSize: Int): Flow<Resource<List<CloudMediaEntity>>> = flow {

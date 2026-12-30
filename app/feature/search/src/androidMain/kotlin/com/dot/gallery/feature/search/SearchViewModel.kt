@@ -7,6 +7,7 @@ import com.dot.gallery.core.smart.VideoFrameSampler
 import com.github.panpf.sketch.sketch
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.dot.gallery.cloud.core.CloudFolderVisibility
 import com.dot.gallery.cloud.core.CloudUri
 import com.dot.gallery.cloud.data.repository.CloudRepository
 import com.dot.gallery.core.MediaDistributor
@@ -423,22 +424,36 @@ class SearchViewModel @Inject constructor(
         mediaDistributor.timelineMediaFlow,
         ignoredMediaSource,
         mediaDistributor.blacklistedAlbumsFlow,
-        repository.getLockedAlbums()
-    ) { timelineState, (includeIgnoredAlbums, completeLocalMedia), ignoredAlbums, lockedAlbums ->
+        repository.getLockedAlbums(),
+        Settings.Search.excludedSources(context)
+    ) { timelineState, (includeIgnoredAlbums, completeLocalMedia), ignoredAlbums, lockedAlbums, excludedSearchSources ->
         val lockedAlbumIds = lockedAlbums.mapTo(hashSetOf()) { it.id }
         val unlockedTimelineMedia = timelineState.media.filterNot { it.albumID in lockedAlbumIds }
-        timelineState.copy(
-            media = smartSearchMediaPool(
-                timelineMedia = unlockedTimelineMedia,
-                completeLocalMedia = completeLocalMedia,
-                includeIgnoredAlbums = includeIgnoredAlbums,
-                identity = { it.id },
-                isSearchableIgnoredMedia = { item ->
-                    item.albumID !in lockedAlbumIds && ignoredAlbums.any { it.matchesMedia(item) }
-                },
-                sort = MediaOrder.Default::sortMedia
-            )
+        val combinedPool = smartSearchMediaPool(
+            timelineMedia = unlockedTimelineMedia,
+            completeLocalMedia = completeLocalMedia,
+            includeIgnoredAlbums = includeIgnoredAlbums,
+            identity = { it.id },
+            isSearchableIgnoredMedia = { item ->
+                item.albumID !in lockedAlbumIds && ignoredAlbums.any { it.matchesMedia(item) }
+            },
+            sort = MediaOrder.Default::sortMedia
         )
+        val filteredPool = if (excludedSearchSources.isEmpty()) {
+            combinedPool
+        } else {
+            val excludeLocal = CloudFolderVisibility.SEARCH_LOCAL_KEY in excludedSearchSources
+            combinedPool.filter { item ->
+                if (!item.isCloud) {
+                    !excludeLocal
+                } else {
+                    val ref = CloudUri.parse(item.getUri().toString())
+                    if (ref == null) true
+                    else CloudFolderVisibility.searchCloudKey(ref.configId) !in excludedSearchSources
+                }
+            }
+        }
+        timelineState.copy(media = filteredPool)
     }.mapLatest { state ->
         updateQueriedMedia(state)
         state

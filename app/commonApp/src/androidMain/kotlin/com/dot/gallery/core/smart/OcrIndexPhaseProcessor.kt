@@ -6,6 +6,7 @@
 package com.dot.gallery.core.smart
 
 import android.content.Context
+import com.dot.gallery.cloud.core.CloudFolderVisibility
 import com.dot.gallery.core.Settings
 import com.dot.gallery.core.activeDataStore
 import com.dot.gallery.core.logging.printWarn
@@ -43,9 +44,18 @@ import javax.inject.Inject
  * neither in the MediaStore mirror nor in the cloud cache, and is filtered here as well), and cloud
  * photos only for providers the person chose to index on this device.
  */
-internal fun ocrIndexCandidate(media: UriMedia, indexableProviders: Set<String>): Boolean =
+internal fun ocrIndexCandidate(
+    media: UriMedia,
+    indexableProviders: Set<String>,
+    excludedCloudFolders: Map<Long, Set<String>> = emptyMap(),
+): Boolean =
     !media.isEncrypted && media.mimeType.startsWith("image/") && media.duration == null &&
-        cloudIndexingAllowed(media.uri.toString(), indexableProviders)
+        cloudIndexingAllowed(
+            media.uri.toString(),
+            indexableProviders,
+            media.relativePath,
+            excludedCloudFolders
+        )
 
 /**
  * The OCR_INDEX phase: reads library photos with the person's packs at background priority, on the
@@ -78,7 +88,8 @@ class OcrIndexPhaseProcessor @Inject constructor(
         val now = System.currentTimeMillis()
         val states = scanDao.getFeatureStates(MediaFeature.OCR).associateBy { it.mediaId }
         val indexableProviders = Settings.SmartFeatures.indexOnDeviceProviders(appContext).first()
-        val pool = media().filter { ocrIndexCandidate(it, indexableProviders) }
+        val excludedCloudFolders = Settings.Cloud.excludedFolders(appContext).first()
+        val pool = media().filter { ocrIndexCandidate(it, indexableProviders, excludedCloudFolders) }
         // Rows whose photo left the library (deleted, moved to the vault, provider removed) go too.
         val poolIds = pool.mapTo(hashSetOf()) { it.id }
         val stale = states.keys.filterNot(poolIds::contains)

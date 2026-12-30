@@ -32,6 +32,9 @@ fun CloudProviderSettingsScreen(
     val deletionState by viewModel.deletionState.collectAsStateWithLifecycle()
     val downloadedCopiesMap by viewModel.downloadedCopies.collectAsStateWithLifecycle()
     val removingCopies by viewModel.removingCopies.collectAsStateWithLifecycle()
+    val topLevelFoldersMap by viewModel.topLevelFolders.collectAsStateWithLifecycle()
+    val loadingFoldersSet by viewModel.loadingFolders.collectAsStateWithLifecycle()
+    val excludedFoldersMap by viewModel.excludedFolders.collectAsStateWithLifecycle()
     val isDeleting = deletionState == CloudAccountDeletionState.Deleting(configId)
     val deletionFailed = deletionState == CloudAccountDeletionState.Failed(configId)
 
@@ -47,6 +50,7 @@ fun CloudProviderSettingsScreen(
         viewModel.loadStorageInfo()
         viewModel.loadServerVersions()
         viewModel.loadDownloadedCopiesInfo()
+        viewModel.loadTopLevelFolders(configId)
     }
 
     if (config == null) {
@@ -72,6 +76,9 @@ fun CloudProviderSettingsScreen(
             removingCopies = config.id in removingCopies,
             deleting = isDeleting,
             deletionFailed = deletionFailed,
+            topLevelFolders = topLevelFoldersMap[config.id].orEmpty(),
+            loadingFolders = config.id in loadingFoldersSet,
+            excludedFolderKeys = excludedFoldersMap[config.id].orEmpty(),
         ),
         actions = CloudProviderSettingsContentActions(
             updateConfig = { transform -> viewModel.updateConfigById(configId, transform) },
@@ -81,6 +88,13 @@ fun CloudProviderSettingsScreen(
             removeDownloadedCopies = { viewModel.removeDownloadedCopies(configId) },
             deleteServer = { viewModel.deleteServer(configId) },
             setLibraryScope = { scope -> viewModel.setLibraryScope(configId, scope) },
+            refreshFolders = { viewModel.loadTopLevelFolders(configId) },
+            setFolderVisible = { folderKey, visible ->
+                viewModel.setCloudFolderVisible(configId, folderKey, visible)
+            },
+            setAllFoldersVisible = { visible ->
+                viewModel.setAllCloudFoldersVisible(configId, visible)
+            },
         ),
     )
 }

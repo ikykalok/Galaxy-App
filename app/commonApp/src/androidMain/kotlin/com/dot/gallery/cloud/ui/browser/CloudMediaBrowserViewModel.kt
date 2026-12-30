@@ -9,7 +9,9 @@ import android.provider.MediaStore
 import android.provider.OpenableColumns
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.dot.gallery.cloud.core.CloudFolderVisibility
 import com.dot.gallery.cloud.core.ProviderRegistry
+import com.dot.gallery.core.Settings
 import com.dot.gallery.cloud.core.ProviderType
 import com.dot.gallery.cloud.core.capabilities.RemoteMediaProvider
 import com.dot.gallery.cloud.di.CloudProviderInitializer
@@ -227,15 +229,39 @@ class CloudMediaBrowserViewModel @Inject constructor(
     }
 
     private suspend fun loadFolderContent(provider: CloudProvider, folderId: String?) {
-        val folders = if (provider.supportsFolders) {
+        val excluded = if (folderId == null) {
+            Settings.Cloud.excludedFolders(context).first()[_uiState.value.configId].orEmpty()
+        } else {
+            emptySet()
+        }
+        val rawFolders = if (provider.supportsFolders) {
             provider.listFolders(folderId, null).getOrNull()?.items.orEmpty()
         } else emptyList()
+        val folders = if (excluded.isEmpty()) {
+            rawFolders
+        } else {
+            val provName = _uiState.value.providerType.name
+            rawFolders.filter { f ->
+                CloudFolderVisibility.topLevelKeyForPath(
+                    f.path.ifBlank { "/${f.name}" },
+                    provName
+                ) !in excluded
+            }
+        }
 
         val mediaRes = provider.listMedia(folderId = folderId, pageToken = null, pageSize = 60)
         mediaRes.onSuccess { page ->
+            val filteredItems = if (excluded.isEmpty()) {
+                page.items
+            } else {
+                val provName = _uiState.value.providerType.name
+                page.items.filter { item ->
+                    CloudFolderVisibility.topLevelKeyForPath(item.path, provName) !in excluded
+                }
+            }
             _uiState.value = _uiState.value.copy(
                 folders = folders,
-                mediaItems = page.items,
+                mediaItems = filteredItems,
                 nextPageToken = page.nextPageToken,
                 isLoading = false,
                 errorMessage = null
@@ -256,9 +282,22 @@ class CloudMediaBrowserViewModel @Inject constructor(
         viewModelScope.launch {
             val provider = resolveOrRegisterProvider(state.configId) ?: return@launch
             _uiState.value = _uiState.value.copy(isLoadingMore = true)
+            val excluded = if (state.currentFolderId == null) {
+                Settings.Cloud.excludedFolders(context).first()[state.configId].orEmpty()
+            } else {
+                emptySet()
+            }
             provider.listMedia(folderId = state.currentFolderId, pageToken = token, pageSize = 60)
                 .onSuccess { page ->
-                    val merged = (_uiState.value.mediaItems + page.items).distinctBy { it.remoteId }
+                    val filtered = if (excluded.isEmpty()) {
+                        page.items
+                    } else {
+                        val provName = state.providerType.name
+                        page.items.filter { item ->
+                            CloudFolderVisibility.topLevelKeyForPath(item.path, provName) !in excluded
+                        }
+                    }
+                    val merged = (_uiState.value.mediaItems + filtered).distinctBy { it.remoteId }
                     _uiState.value = _uiState.value.copy(
                         mediaItems = merged,
                         nextPageToken = page.nextPageToken,

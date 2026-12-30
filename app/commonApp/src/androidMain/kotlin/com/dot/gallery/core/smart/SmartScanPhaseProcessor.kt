@@ -13,6 +13,7 @@ import dev.brewkits.kmpworkmanager.background.domain.BackgroundTaskScheduler
 import dev.brewkits.kmpworkmanager.background.domain.ExistingPolicy
 import com.dot.gallery.core.Resource
 import com.dot.gallery.core.Settings
+import com.dot.gallery.cloud.core.CloudFolderVisibility
 import com.dot.gallery.cloud.core.CloudUri
 import com.dot.gallery.data.dao.DetectedFaceDao
 import com.dot.gallery.data.dao.DetectedFaceHeader
@@ -244,9 +245,17 @@ internal fun smartCloudSourceRevision(media: CloudMediaEntity): String {
  * and other remote providers default to off because indexing them costs one thumbnail
  * download per asset.
  */
-internal fun cloudIndexingAllowed(uri: String, enabledProviderNames: Set<String>): Boolean {
+internal fun cloudIndexingAllowed(
+    uri: String,
+    enabledProviderNames: Set<String>,
+    relativePath: String = "",
+    excludedFoldersByConfig: Map<Long, Set<String>> = emptyMap(),
+): Boolean {
     val cloud = CloudUri.parse(uri) ?: return true
-    return cloud.providerType.name in enabledProviderNames
+    if (cloud.providerType.name !in enabledProviderNames) return false
+    val hidden = excludedFoldersByConfig[cloud.configId] ?: return true
+    if (hidden.isEmpty()) return true
+    return CloudFolderVisibility.topLevelKeyForPath(relativePath, cloud.providerType.name) !in hidden
 }
 
 internal fun smartSourceSnapshot(
@@ -498,10 +507,13 @@ class SearchIndexPhaseProcessor @Inject constructor(
         val candidates = mutableListOf<UriMedia>()
         val indexableProviders =
             Settings.SmartFeatures.indexOnDeviceProviders(appContext).first()
+        val excludedCloudFolders = Settings.Cloud.excludedFolders(appContext).first()
         val searchMedia = media().filter {
             it.mimeType.startsWith("image/") ||
                 (searchModel.supportsVideo && it.mimeType.startsWith("video/"))
-        }.filter { cloudIndexingAllowed(it.uri.toString(), indexableProviders) }
+        }.filter {
+            cloudIndexingAllowed(it.uri.toString(), indexableProviders, it.relativePath, excludedCloudFolders)
+        }
         searchMedia.chunked(PREPARATION_BATCH_SIZE).forEach { batch ->
             val adoptionIds = if (context.fullRefresh) emptyList() else batch.mapNotNull { item ->
                 val source = sourceRevision(item)
@@ -1185,8 +1197,11 @@ class FaceIndexPhaseProcessor @Inject constructor(
         val statesToPersist = mutableListOf<MediaFeatureStateEntity>()
         val indexableProviders =
             Settings.SmartFeatures.indexOnDeviceProviders(appContext).first()
+        val excludedCloudFolders = Settings.Cloud.excludedFolders(appContext).first()
         val candidates = media().filter { it.mimeType.startsWith("image/") }
-            .filter { cloudIndexingAllowed(it.uri.toString(), indexableProviders) }
+            .filter {
+                cloudIndexingAllowed(it.uri.toString(), indexableProviders, it.relativePath, excludedCloudFolders)
+            }
             .filter { item ->
             val source = sourceRevision(item)
             val state = states[item.id]

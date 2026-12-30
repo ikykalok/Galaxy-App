@@ -152,7 +152,12 @@ class CloudProviderInitializer @Inject constructor(
      * Runs for BOTH startup auto-auth and runtime account registration so a freshly added
      * account populates immediately instead of only after the next app start.
      */
-    private fun prefetchProviderData(provider: RemoteMediaProvider, label: String, configId: Long) {
+    private fun prefetchProviderData(
+        provider: RemoteMediaProvider,
+        label: String,
+        configId: Long,
+        isInitialRegistration: Boolean = false
+    ) {
         prefetchScope.launch {
             if (!shouldStartCloudIndex(offlineModeManager.effectiveOfflineNow)) return@launch
             val config = configDao.getById(configId) ?: return@launch
@@ -160,7 +165,12 @@ class CloudProviderInitializer @Inject constructor(
                 (context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager)
                     ?.isActiveNetworkMetered == true
             }.getOrDefault(false)
-            if (isMetered && !CloudCellularPolicy.allowsSync(config)) return@launch
+            val hasCachedItems = cloudMediaDao.countByConfig(configId) > 0
+            // Allow initial metadata discovery even on metered cellular data (e.g. 5G) when the account
+            // was just connected or has zero cached rows yet; honor Wi-Fi-only for ongoing heavy resyncs.
+            if (isMetered && !CloudCellularPolicy.allowsSync(config) && !isInitialRegistration && hasCachedItems) {
+                return@launch
+            }
             indexProgressManager.start(configId, label)
             try {
                 val previousSmartFeatureRevisions = cloudMediaDao.getSmartFeatureRevisions(configId)
@@ -173,7 +183,9 @@ class CloudProviderInitializer @Inject constructor(
                         }
                     },
                     onPage = { items, indexedCount ->
-                        if (items.isNotEmpty()) cloudMediaDao.insertAll(items)
+                        if (items.isNotEmpty()) {
+                            items.chunked(200).forEach { batch -> cloudMediaDao.insertAll(batch) }
+                        }
                         indexProgressManager.update(configId, indexedCount, label)
                     }
                 ).getOrThrow()
@@ -297,7 +309,12 @@ class CloudProviderInitializer @Inject constructor(
             registry.updateConnectionState(entity.id, ConnectionState.CONNECTED)
             configDao.updateLastConnected(entity.id, System.currentTimeMillis())
             cloudRepository.notifyProviderConnected(entity.providerType, ConnectionState.CONNECTED)
-            prefetchProviderData(provider, entity.displayName.ifBlank { entity.providerType.displayName }, entity.id)
+            prefetchProviderData(
+                provider = provider,
+                label = entity.displayName.ifBlank { entity.providerType.displayName },
+                configId = entity.id,
+                isInitialRegistration = true
+            )
             transientFailureConfigIds.remove(entity.id)
             printDebug("CloudProviderInitializer: Registered account ${entity.providerType} #${entity.id}")
             Result.success(Unit)

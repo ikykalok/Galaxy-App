@@ -38,6 +38,17 @@ object SettingsKeys {
     val inkTransitionEnabled = PrefKey.bool("ink_transition_enabled", default = true)
     val inkTransitionDurationMs = PrefKey.int("ink_transition_duration_ms", default = 1500)
 
+    // Cloud folder visibility & Search sources
+    val excludedCloudFolders = PrefKey.serializable(
+        "cloud_excluded_folders_v1",
+        emptyMap<String, List<String>>(),
+        MapSerializer(String.serializer(), ListSerializer(String.serializer()))
+    )
+    val excludedSearchSources = PrefKey.stringSet(
+        "search_excluded_sources_v1",
+        default = emptySet()
+    )
+
     // Appearance / visual effects
     val allowBlur = PrefKey.bool("allow_blur", default = true)
     val allowGlass = PrefKey.bool("allow_glass", default = false)

@@ -175,11 +175,12 @@ class ModelDownloadWorker @Inject constructor(
                         return@withContext failure(group, "Downloaded model checksum validation failed")
                     }
                     when (group) {
-                        // Only a completed download of the *active* engine can feed a
-                        // scan — the inactive engine just sits on disk.
+                        // Trigger immediate scan right after explicit user model download so Face
+                        // Recognition, Categories and Smart Search begin indexing without waiting
+                        // for a charger. Keeps downloads strictly manual (this runs only after user tap).
                         ModelGroup.SEARCH_CLIP, ModelGroup.SEARCH_EG2 ->
                             if (group == modelManager.activeSearchModel.group) {
-                                smartScanScheduler.automatic(
+                                smartScanScheduler.manual(
                                     SmartScanFeature.EMBEDDINGS.bit or SmartScanFeature.CATEGORIES.bit
                                 )
                             }
@@ -187,7 +188,7 @@ class ModelDownloadWorker @Inject constructor(
                         ModelGroup.FACE_DETECT, ModelGroup.FACE_RECOGNITION,
                         ModelGroup.FACE_RECOGNITION_ACCURATE ->
                             if (group in modelManager.activeFaceModel.groups) {
-                                smartScanScheduler.automatic(SmartScanFeature.PERSONS.bit)
+                                smartScanScheduler.manual(SmartScanFeature.PERSONS.bit)
                             }
 
                         ModelGroup.CUTOUT -> Unit

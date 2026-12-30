@@ -367,7 +367,12 @@ object Settings {
     object SmartFeatures {
         private val INCLUDE_IGNORED_ALBUMS = booleanPreferencesKey("smart_features_include_ignored_albums")
         private val INDEX_ON_DEVICE_PROVIDERS = stringSetPreferencesKey("smart_features_index_on_device_providers")
+        private val EXCLUDED_ON_DEVICE_PROVIDERS = stringSetPreferencesKey("smart_features_excluded_on_device_providers")
         private val PROVIDER_SMART_SEARCH = booleanPreferencesKey("smart_features_provider_smart_search")
+
+        private val ALL_PROVIDER_NAMES: Set<String> by lazy {
+            ProviderType.entries.mapTo(HashSet()) { it.name }
+        }
 
         fun includeIgnoredAlbums(context: Context): Flow<Boolean> =
             context.activeDataStore.data.map { it[INCLUDE_IGNORED_ALBUMS] ?: false }
@@ -377,13 +382,20 @@ object Settings {
         }
 
         /**
-         * Provider type names (ProviderType.name) whose cached cloud media is included in
-         * the on-device Smart Scan (search embeddings + face detection). Empty by default:
-         * providers that declare SMART_SEARCH are delegated to the server instead, and
-         * indexing remote media on-device costs a thumbnail download per asset.
+         * Provider type names ([ProviderType.name]) whose cached cloud media is included in
+         * on-device Smart Scan (search embeddings, categories, OCR & face detection).
+         * All cloud providers are enabled by default unless the user explicitly turns one off.
          */
         fun indexOnDeviceProviders(context: Context): Flow<Set<String>> =
-            context.activeDataStore.data.map { it[INDEX_ON_DEVICE_PROVIDERS] ?: emptySet() }
+            context.activeDataStore.data.map { prefs ->
+                val excluded = prefs[EXCLUDED_ON_DEVICE_PROVIDERS]
+                val explicit = prefs[INDEX_ON_DEVICE_PROVIDERS]
+                when {
+                    excluded != null -> ALL_PROVIDER_NAMES - excluded
+                    !explicit.isNullOrEmpty() -> ALL_PROVIDER_NAMES // migrate empty-by-default users to all-on
+                    else -> ALL_PROVIDER_NAMES
+                }
+            }
 
         suspend fun setIndexOnDeviceProvider(
             context: Context,
@@ -391,9 +403,10 @@ object Settings {
             enabled: Boolean
         ) {
             context.activeDataStore.edit { prefs ->
-                val current = prefs[INDEX_ON_DEVICE_PROVIDERS] ?: emptySet()
-                prefs[INDEX_ON_DEVICE_PROVIDERS] =
-                    if (enabled) current + provider.name else current - provider.name
+                val currentExcluded = prefs[EXCLUDED_ON_DEVICE_PROVIDERS] ?: emptySet()
+                val nextExcluded = if (enabled) currentExcluded - provider.name else currentExcluded + provider.name
+                prefs[EXCLUDED_ON_DEVICE_PROVIDERS] = nextExcluded
+                prefs[INDEX_ON_DEVICE_PROVIDERS] = ALL_PROVIDER_NAMES - nextExcluded
             }
         }
 
@@ -669,6 +682,76 @@ object Settings {
         @Composable
         fun rememberSearchHistory() = rememberPreference(SettingsKeys.searchHistory)
 
+        private val EXCLUDED_SEARCH_SOURCES = stringSetPreferencesKey("search_excluded_sources_v1")
+
+        fun excludedSources(context: Context): Flow<Set<String>> =
+            context.activeDataStore.data.map { it[EXCLUDED_SEARCH_SOURCES] ?: emptySet() }
+
+        suspend fun setSourceEnabled(context: Context, sourceKey: String, enabled: Boolean) {
+            context.activeDataStore.edit { prefs ->
+                val current = prefs[EXCLUDED_SEARCH_SOURCES] ?: emptySet()
+                prefs[EXCLUDED_SEARCH_SOURCES] = if (enabled) current - sourceKey else current + sourceKey
+            }
+        }
+
+        suspend fun setExcludedSources(context: Context, excludedKeys: Set<String>) {
+            context.activeDataStore.edit { prefs ->
+                prefs[EXCLUDED_SEARCH_SOURCES] = excludedKeys
+            }
+        }
+
+    }
+
+    object Cloud {
+        private val EXCLUDED_FOLDERS = stringPreferencesKey("cloud_excluded_folders_v1")
+        private val mapSerializer = MapSerializer(
+            String.serializer(),
+            kotlinx.serialization.builtins.ListSerializer(String.serializer())
+        )
+
+        fun excludedFolders(context: Context): Flow<Map<Long, Set<String>>> =
+            context.activeDataStore.data.map { prefs ->
+                val raw = prefs[EXCLUDED_FOLDERS] ?: return@map emptyMap()
+                runCatching {
+                    Json.decodeFromString(mapSerializer, raw)
+                        .mapNotNull { (k, v) -> k.toLongOrNull()?.let { it to v.toSet() } }
+                        .toMap()
+                }.getOrDefault(emptyMap())
+            }
+
+        suspend fun setFolderVisible(
+            context: Context,
+            configId: Long,
+            folderKey: String,
+            visible: Boolean
+        ) {
+            context.activeDataStore.edit { prefs ->
+                val decoded = prefs[EXCLUDED_FOLDERS]?.let { raw ->
+                    runCatching { Json.decodeFromString(mapSerializer, raw) }.getOrNull()
+                }?.toMutableMap() ?: mutableMapOf()
+                val key = configId.toString()
+                val current = decoded[key]?.toMutableSet() ?: mutableSetOf()
+                if (visible) current.remove(folderKey) else current.add(folderKey)
+                if (current.isEmpty()) decoded.remove(key) else decoded[key] = current.toList()
+                prefs[EXCLUDED_FOLDERS] = Json.encodeToString(mapSerializer, decoded)
+            }
+        }
+
+        suspend fun setAllFoldersVisible(
+            context: Context,
+            configId: Long,
+            allFolderKeys: Collection<String>,
+            visible: Boolean
+        ) {
+            context.activeDataStore.edit { prefs ->
+                val decoded = prefs[EXCLUDED_FOLDERS]?.let { raw ->
+                    runCatching { Json.decodeFromString(mapSerializer, raw) }.getOrNull()
+                }?.toMutableMap() ?: mutableMapOf()
+                val key = configId.toString()
+                if (visible) decoded.remove(key) else decoded[key] = allFolderKeys.distinct()
+                prefs[EXCLUDED_FOLDERS] = Json.encodeToString(mapSerializer, decoded)
+            }
+        }
     }
 
     object Misc {

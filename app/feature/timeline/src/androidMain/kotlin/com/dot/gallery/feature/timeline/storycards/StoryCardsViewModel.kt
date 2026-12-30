@@ -9,8 +9,11 @@ import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.dot.gallery.cloud.core.MemoryInfo
+import com.dot.gallery.cloud.core.ProviderType
 import com.dot.gallery.cloud.core.capabilities.MemoriesCapableProvider
 import com.dot.gallery.cloud.core.stableIdHash
+import com.dot.gallery.domain.util.isCloud
+import com.dot.gallery.domain.util.getUri
 import com.dot.gallery.core.MediaDistributor
 import com.dot.gallery.core.Resource
 import com.dot.gallery.core.Settings
@@ -158,7 +161,7 @@ class StoryCardsViewModel @Inject constructor(
                     // Categories are handled in the separate combine below
                 }
                 StoryCardType.CLOUD_MEMORIES -> {
-                    // Cloud memories are handled in the separate _cloudMemoryCards flow
+                    cards.addAll(buildUnifiedCloudHighlightCards(media))
                 }
             }
         }
@@ -266,13 +269,15 @@ class StoryCardsViewModel @Inject constructor(
         _cloudMemoryCards,
         timelineMediaState
     ) { config, cards, catCards, cloudCards, mediaState ->
+        val mergedCloudCards = (cloudCards + cards.orEmpty().filter { it.type == StoryCardType.CLOUD_MEMORIES })
+            .distinctBy { it.id }
         mergeReadyStoryCards(
             config = config,
             isTimelineLoading = mediaState.isLoading,
             hasMedia = mediaState.media.isNotEmpty(),
             localCards = cards,
             categoryCards = catCards,
-            cloudCards = cloudCards,
+            cloudCards = mergedCloudCards,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
@@ -376,7 +381,22 @@ class StoryCardsViewModel @Inject constructor(
         val mediaByAlbum = media.groupBy { it.albumID }
 
         return highlighted.mapNotNull { album ->
-            val albumMedia = mediaByAlbum[album.id] ?: return@mapNotNull null
+            val albumMedia = if (album.id < 0L) {
+                val expectedAuthority = if (album.relativePath.startsWith("cloud/")) {
+                    album.relativePath.removePrefix("cloud/")
+                } else null
+                media.filter { item ->
+                    item.isCloud && if (expectedAuthority != null) {
+                        item.getUri().authority == expectedAuthority
+                    } else {
+                        item.albumLabel == album.label ||
+                            item.relativePath.trim('/').split('/').any { seg -> seg == album.label }
+                    }
+                }
+            } else {
+                mediaByAlbum[album.id]
+            } ?: return@mapNotNull null
+            if (albumMedia.isEmpty()) return@mapNotNull null
             val sorted = albumMedia.sortedByDescending { it.definedTimestamp }
             val storyMedia = sorted.take(MAX_STORY_ITEMS)
             StoryCard(
@@ -387,6 +407,31 @@ class StoryCardsViewModel @Inject constructor(
                 thumbnailMedia = storyMedia.firstOrNull(),
                 mediaList = storyMedia,
                 albumId = album.id
+            )
+        }
+    }
+
+    private suspend fun buildUnifiedCloudHighlightCards(media: List<UriMedia>): List<StoryCard> {
+        val cloudItems = media.filter { it.isCloud }
+        if (cloudItems.isEmpty()) return emptyList()
+        val byProvider = cloudItems.groupBy { item ->
+            runCatching { ProviderType.valueOf(item.getUri().authority.orEmpty()) }.getOrNull()
+        }
+        return byProvider.entries.mapNotNull { (providerType, items) ->
+            if (items.size < 2) return@mapNotNull null
+            val sorted = items.sortedByDescending { it.definedTimestamp }
+            val storyMedia = sorted.take(MAX_STORY_ITEMS)
+            val title = providerType?.displayName?.let { "$it Highlights" } ?: "Cloud Highlights"
+            StoryCard(
+                id = storyCardStableId(
+                    StoryCardType.CLOUD_MEMORIES,
+                    "unified_${providerType?.name ?: "cloud"}"
+                ),
+                type = StoryCardType.CLOUD_MEMORIES,
+                title = title,
+                subtitle = storyCountSubtitle(sorted.size, storyMedia.size),
+                thumbnailMedia = storyMedia.firstOrNull(),
+                mediaList = storyMedia,
             )
         }
     }

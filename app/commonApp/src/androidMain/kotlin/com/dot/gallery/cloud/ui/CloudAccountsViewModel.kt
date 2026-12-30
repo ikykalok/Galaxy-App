@@ -9,11 +9,15 @@ import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.brewkits.kmpworkmanager.background.domain.BackgroundTaskScheduler
+import com.dot.gallery.cloud.core.CloudFolderVisibility
 import com.dot.gallery.cloud.core.CloudLibraryScope
 import com.dot.gallery.cloud.core.CloudRuntimeSettings
 import com.dot.gallery.cloud.core.CloudServerConfig
 import com.dot.gallery.cloud.core.CloudStorageInfo
+import com.dot.gallery.cloud.core.CloudTopLevelFolder
 import com.dot.gallery.cloud.core.ConnectionState
+import com.dot.gallery.cloud.unified.CloudProvider
+import com.dot.gallery.core.Settings
 import com.dot.gallery.cloud.core.Disconnectable
 import com.dot.gallery.cloud.core.ProviderCapability
 import com.dot.gallery.cloud.core.ProviderType
@@ -46,6 +50,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -628,30 +635,134 @@ class CloudAccountsViewModel @Inject constructor(
     private val _serverVersions = MutableStateFlow<Map<Long, String>>(emptyMap())
     val serverVersions: StateFlow<Map<Long, String>> = _serverVersions.asStateFlow()
 
+    private val _topLevelFolders = MutableStateFlow<Map<Long, List<CloudTopLevelFolder>>>(emptyMap())
+    val topLevelFolders: StateFlow<Map<Long, List<CloudTopLevelFolder>>> = _topLevelFolders.asStateFlow()
+
+    private val _loadingFolders = MutableStateFlow<Set<Long>>(emptySet())
+    val loadingFolders: StateFlow<Set<Long>> = _loadingFolders.asStateFlow()
+
+    val excludedFolders: StateFlow<Map<Long, Set<String>>> =
+        Settings.Cloud.excludedFolders(appContext)
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
+
     fun loadStorageInfo() {
         viewModelScope.launch {
-            configDao.getAll().first().forEach { config ->
-                val provider = registry.getByConfigId(config.id) as? RemoteMediaProvider ?: return@forEach
-                try {
-                    provider.getStorageInfo()
-                        .onFailure {
+            val configs = configDao.getAll().first().filter { it.isActive }
+            coroutineScope {
+                configs.map { config ->
+                    async(Dispatchers.IO) {
+                        val provider = registry.getByConfigId(config.id) as? RemoteMediaProvider ?: return@async
+                        try {
+                            provider.getStorageInfo()
+                                .onFailure {
+                                    printWarn(
+                                        "cloud.accounts",
+                                        "storage info fetch failed: $it",
+                                        ctx = mapOf("configId" to config.id.toString())
+                                    )
+                                }
+                                .onSuccess { info ->
+                                    _storageInfo.value = _storageInfo.value + (config.id to info)
+                                }
+                        } catch (e: Exception) {
                             printWarn(
                                 "cloud.accounts",
-                                "storage info fetch failed: $it",
+                                "storage info fetch failed: $e",
                                 ctx = mapOf("configId" to config.id.toString())
                             )
                         }
-                        .onSuccess { info ->
-                            _storageInfo.value = _storageInfo.value + (config.id to info)
-                        }
-                } catch (e: Exception) {
-                    printWarn(
-                        "cloud.accounts",
-                        "storage info fetch failed: $e",
-                        ctx = mapOf("configId" to config.id.toString())
-                    )
-                }
+                    }
+                }.awaitAll()
             }
+        }
+    }
+
+    fun loadTopLevelFolders(configId: Long) {
+        viewModelScope.launch {
+            _loadingFolders.value = _loadingFolders.value + configId
+            try {
+                val folders = withContext(Dispatchers.IO) {
+                    val cached = cloudMediaDao.getByServerConfig(configId).first()
+                    val config = configDao.getById(configId)
+                    val countsByKey = LinkedHashMap<String, Int>()
+                    var mainCount = 0
+                    for (entity in cached) {
+                        if (entity.trashed || entity.archived) continue
+                        val topKey = CloudFolderVisibility.topLevelKeyForPath(
+                            entity.path,
+                            entity.providerType.name
+                        )
+                        if (topKey == CloudFolderVisibility.ROOT_MAIN_ID) {
+                            mainCount++
+                        } else {
+                            countsByKey[topKey] = (countsByKey[topKey] ?: 0) + 1
+                        }
+                    }
+                    // Also merge live direct root folders (if provider supports folder tree)
+                    val provider = registry.getByConfigId(configId)
+                    if (provider is CloudProvider && provider.supportsFolders &&
+                        config?.providerType != ProviderType.GOOGLE_PHOTOS
+                    ) {
+                        runCatching {
+                            var cursor: String? = null
+                            var pages = 0
+                            do {
+                                val res = provider.listFolders(parentFolderId = null, pageToken = cursor).getOrNull() ?: break
+                                res.items.forEach { folder ->
+                                    val seg = folder.name.trim().trim('/')
+                                    if (seg.isNotEmpty() && seg !in countsByKey) {
+                                        countsByKey[seg] = 0
+                                    }
+                                }
+                                cursor = res.nextPageToken
+                                pages++
+                            } while (cursor != null && pages < 5)
+                        }
+                    }
+                    buildList {
+                        add(
+                            CloudTopLevelFolder(
+                                folderId = CloudFolderVisibility.ROOT_MAIN_ID,
+                                name = CloudFolderVisibility.ROOT_MAIN_LABEL,
+                                mediaCount = mainCount,
+                                isMainRoot = true
+                            )
+                        )
+                        countsByKey.entries
+                            .sortedBy { it.key.lowercase() }
+                            .forEach { (name, count) ->
+                                add(
+                                    CloudTopLevelFolder(
+                                        folderId = name,
+                                        name = name,
+                                        mediaCount = count,
+                                        isMainRoot = false
+                                    )
+                                )
+                            }
+                    }
+                }
+                _topLevelFolders.value = _topLevelFolders.value + (configId to folders)
+            } catch (e: Exception) {
+                printWarn("cloud.accounts", "loadTopLevelFolders failed: ${e.message}")
+            } finally {
+                _loadingFolders.value = _loadingFolders.value - configId
+            }
+        }
+    }
+
+    fun setCloudFolderVisible(configId: Long, folderKey: String, visible: Boolean) {
+        viewModelScope.launch {
+            Settings.Cloud.setFolderVisible(appContext, configId, folderKey, visible)
+            mediaDistributor.invalidate()
+        }
+    }
+
+    fun setAllCloudFoldersVisible(configId: Long, visible: Boolean) {
+        viewModelScope.launch {
+            val allKeys = _topLevelFolders.value[configId].orEmpty().map { it.folderId }
+            Settings.Cloud.setAllFoldersVisible(appContext, configId, allKeys, visible)
+            mediaDistributor.invalidate()
         }
     }
 
@@ -778,7 +889,7 @@ class CloudAccountsViewModel @Inject constructor(
                     fetchPage = { page, pageSize -> provider.getRemoteAssets(page, pageSize).first() },
                     onPage = { items, total ->
                         if (items.isNotEmpty()) {
-                            cloudMediaDao.insertAll(items)
+                            items.chunked(200).forEach { batch -> cloudMediaDao.insertAll(batch) }
                         }
                         _syncProgress.value = _syncProgress.value + (configId to SyncProgress(
                             isSyncing = true, mediaCount = total, message = "Synced $total media items..."
@@ -795,6 +906,8 @@ class CloudAccountsViewModel @Inject constructor(
                     }
                 }
                 mediaDistributor.invalidate()
+                loadTopLevelFolders(configId)
+                loadStorageInfo()
                 _syncProgress.value = _syncProgress.value + (configId to SyncProgress(
                     isSyncing = false, mediaCount = mediaCount, albumCount = albumCount,
                     message = "Done: $mediaCount media, $albumCount albums"

@@ -134,12 +134,12 @@ class SmartFeaturesViewModel @Inject constructor(
             initialValue = emptyList()
         )
 
-    /** Provider types opted into on-device indexing of their cached cloud media. */
+    /** Provider types opted into on-device indexing of their cached cloud media (all ON by default). */
     val indexOnDeviceProviders: StateFlow<Set<String>> =
         Settings.SmartFeatures.indexOnDeviceProviders(context).stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5000),
-            initialValue = emptySet()
+            initialValue = ProviderType.entries.mapTo(HashSet()) { it.name }
         )
 
     /** Whether queries are delegated to SMART_SEARCH-capable servers. */
